@@ -44,11 +44,15 @@ const STANDARD_STATES: ReadonlyMap<string, { category: string; name: string }> =
 /**
  * The standard state a key names, as the server's default workflow has it; null for a key of
  * another workflow. A line that names a state by its key alone, read where the card's workflow is
- * not known or no longer has that key, names it so.
+ * not known or no longer has that key, names it so. A category stands for the standard state it
+ * has, since what an agent waits for may be named by either: `completed` is «Done».
  */
 export function standardState(key: string): NamedState | null {
   const standard = STANDARD_STATES.get(key)
-  return standard ? { key, ...standard } : null
+  if (standard) return { key, ...standard }
+  for (const [one, state] of STANDARD_STATES)
+    if (state.category === key) return { key: one, ...state }
+  return null
 }
 
 /** The standard key a state without one stands for: its name, and its category if it has one. */

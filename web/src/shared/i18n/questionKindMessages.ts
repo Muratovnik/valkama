@@ -66,7 +66,6 @@ export const questionKindMessages = {
         start: 'When to start',
         start_on_word: 'Start of the work',
       },
-      script: { approve: 'Approve', refuse: 'Refuse' },
       starts: { now: 'At once', word: 'On my word', start: 'Start' },
       typed: {
         until:
@@ -134,7 +133,6 @@ export const questionKindMessages = {
         start: 'Когда начать',
         start_on_word: 'Начало работы',
       },
-      script: { approve: 'Одобрить', refuse: 'Отказать' },
       starts: { now: 'Сразу', word: 'По моему слову', start: 'Начать' },
       typed: {
         until:

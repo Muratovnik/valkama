@@ -223,6 +223,7 @@
         "mentions": [],
         "mentions_total": 0,
         "subscribers": [],
+        "if_put_off": "triage",
         "watches": [
           {
             "watch_id": "00000000-0000-4000-8000-000000000090",
@@ -244,7 +245,29 @@
             },
             "since": "2026-01-02T03:04:05Z",
             "expires_at": "2026-01-02T03:04:05Z",
-            "state": "waiting"
+            "state": "waiting",
+            "wake": {
+              "will": true,
+              "until": "2026-01-02T03:04:05Z"
+            }
+          }
+        ],
+        "wait_outcomes": [
+          {
+            "event_id": 150,
+            "source": "watch",
+            "condition": "on the signal built",
+            "state": "fired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "the signal built came",
+            "outcome_message": {
+              "key": "signal",
+              "values": {
+                "did": null,
+                "signal": "built"
+              }
+            },
+            "note": "artifacts in out/"
           }
         ],
         "agents": [],

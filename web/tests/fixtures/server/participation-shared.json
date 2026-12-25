@@ -151,6 +151,12 @@
       "value": 30,
       "own": false,
       "inherited": 30
+    },
+    {
+      "key": "agent_scripts",
+      "value": "on",
+      "own": false,
+      "inherited": "on"
     }
   ],
   "labels": [

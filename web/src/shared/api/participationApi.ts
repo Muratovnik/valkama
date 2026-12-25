@@ -34,8 +34,15 @@ export const PARTICIPATION_POINTS = [
 ] as const
 /** The switches a set gives: the queue hands out work, the reminder to triage shows. */
 const SET_SWITCHES = ['queue', 'triage_reminder'] as const
-/** Every switch, each `on` or `off`. No set gives the last: an agent takes work with its estimate. */
-export const PARTICIPATION_SWITCHES = [...SET_SWITCHES, 'estimate_required'] as const
+/**
+ * Every switch, each `on` or `off`. No set gives the last two: an agent takes work with its
+ * estimate, and the scripts agents registered run, which only the shared values hold.
+ */
+export const PARTICIPATION_SWITCHES = [
+  ...SET_SWITCHES,
+  'estimate_required',
+  'agent_scripts',
+] as const
 /** The numbers beside the points, which no set gives, with the bounds the server holds them to. */
 export const PARTICIPATION_NUMBERS = {
   triage_age_days: { least: 1, most: 365 },

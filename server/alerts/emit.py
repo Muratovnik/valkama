@@ -48,7 +48,7 @@ from urllib.parse import urlencode
 
 from ..executions import results as execution_results
 from ..ops import configuration, toast
-from ..planning import calls, model, questions, read_model, watch_scripts
+from ..planning import calls, model, questions, read_model
 from . import messages
 from . import settings as alert_settings
 
@@ -279,32 +279,11 @@ _OWNER_NEWS = (
 )
 
 
-def _approvals(conn: sqlite3.Connection, call_id: int) -> list[Due]:
-    """A toast for each script the call approved: about no item, so no open page silences it
-    and no summary takes it in."""
-
-    approved = watch_scripts.approved_by(conn, call_id)
-    if not approved:
-        return []
-    settings = alert_settings.read(conn)
-    return [
-        Show(
-            tag=f"script:{script_hash[:32]}",
-            message=messages.approved(
-                script_hash, command, reference, settings, logo=toast.logo_uri()
-            ),
-            work_item_id=None,
-            settings=settings,
-        )
-        for script_hash, command, reference in approved
-    ]
-
-
 def _write_dues(conn: sqlite3.Connection) -> list[Due]:
     written = calls.written(conn)
     if written is None:
         return []
-    return [*_approvals(conn, written[0]), *_news_dues(conn, written[0])]
+    return _news_dues(conn, written[0])
 
 
 def _news_dues(conn: sqlite3.Connection, call_id: int) -> list[Due]:

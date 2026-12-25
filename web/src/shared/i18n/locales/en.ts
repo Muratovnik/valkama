@@ -35,6 +35,7 @@ import { memoryMessages } from '@/shared/i18n/memoryMessages.ts'
 import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
 import { noticeDeliveryMessages } from '@/shared/i18n/noticeDeliveryMessages.ts'
 import { openMessages } from '@/shared/i18n/openMessages.ts'
+import { outsideConditionMessages } from '@/shared/i18n/outsideConditionMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
 import { periodMessages } from '@/shared/i18n/periodMessages.ts'
 /* English copy; tests/i18n.test.ts enforces parity with Russian keys. */
@@ -171,6 +172,7 @@ export const en = {
   period: periodMessages.en,
   decisionPoints: decisionPointMessages.en,
   composed: composedTextMessages.en,
+  outside: outsideConditionMessages.en,
   volumes: volumesMessages.en,
   app: {
     title: 'Valkama',

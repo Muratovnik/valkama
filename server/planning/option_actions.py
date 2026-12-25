@@ -43,6 +43,8 @@ from ..sqlite_snapshot import savepoint
 from . import (
     calls,
     composed,
+    conditions,
+    deferral,
     model,
     option_history,
     read_model,
@@ -63,7 +65,7 @@ _KEYS: Mapping[str, tuple[frozenset[str], frozenset[str]]] = {
     "transition": (frozenset({"state"}), frozenset({"reason"})),
     "close": (frozenset({"summary"}), frozenset({"state"})),
     "tick": (frozenset({"step"}), frozenset()),
-    "defer": (frozenset({"until", "reason"}), frozenset()),
+    "defer": (frozenset({"until", "reason"}), frozenset({"then", "when"})),
     "link": (frozenset({"other", "kind"}), frozenset()),
     "unlink": (frozenset({"other", "kind"}), frozenset()),
 }
@@ -149,7 +151,13 @@ def _check(conn: sqlite3.Connection, asked: sqlite3.Row, raw: dict) -> dict:
     checked = _PREPARE[kind](conn, row, raw)
     reference = read_model.reference(conn, row)
     seen = _seen(conn, row, checked)
-    line = _line(kind, reference, str(row["title"]), checked, seen)
+    shown = checked
+    if kind == "defer" and "then" not in checked:
+        # It leaves what was chosen as the work was put off, which the owner reads too.
+        kept = deferral.held(conn, str(row["work_item_id"]))
+        standing = None if kept is None or kept.then is None else kept.then.action
+        shown = {**checked, "then": standing}
+    line = _line(conn, kind, reference, str(row["title"]), shown, seen)
     return {
         "do": kind,
         "item": reference,
@@ -218,8 +226,16 @@ def _tick(conn: sqlite3.Connection, row: sqlite3.Row, raw: dict) -> dict:
 
 
 def _defer(conn: sqlite3.Connection, row: sqlite3.Row, raw: dict) -> dict:
-    service.put_off_checked(conn, row, raw["until"], raw["reason"])
-    return {"until": str(raw["until"]).strip(), "reason": str(raw["reason"]).strip()}
+    chosen, when = service.put_off_checked(
+        conn, row, raw["until"], raw["reason"], raw.get("then"), raw.get("when")
+    )
+    return {
+        "until": str(raw["until"]).strip(),
+        "reason": str(raw["reason"]).strip(),
+        **({} if chosen is None else {"then": chosen}),
+        # Checked as the question is asked; the owner's answer sets it as it stands here.
+        **({} if when is None else {"when": when.stored()}),
+    }
 
 
 def _link(conn: sqlite3.Connection, row: sqlite3.Row, raw: dict, *, remove: bool) -> dict:
@@ -270,7 +286,9 @@ def _seen(conn: sqlite3.Connection, row: sqlite3.Row, checked: dict) -> dict:
     return seen
 
 
-def _line(kind: str, reference: str, title: str, checked: dict, seen: dict) -> composed.Text:
+def _line(
+    conn: sqlite3.Connection, kind: str, reference: str, title: str, checked: dict, seen: dict
+) -> composed.Text:
     """The line under the option, composed from the action alone and what its item showed
     (`seen`: a tick's step by its text)."""
 
@@ -293,14 +311,20 @@ def _line(kind: str, reference: str, title: str, checked: dict, seen: dict) -> c
             kind, f"Tick «{step}» on {named}", reference=reference, title=title, step=step
         )
     if kind == "defer":
-        text = f"Put {named} off until {checked['until']}: {checked['reason']}"
+        asks = ", then ask" if checked["then"] == deferral.ASK else ""
+        when = conditions.Stated.of(checked.get("when"))
+        waits = None if when is None else conditions.said(conn, when.condition, when.params)
+        either = "" if waits is None else f", or {waits.text}"
+        text = f"Put {named} off until {checked['until']}{either}{asks}: {checked['reason']}"
         return composed.action(
-            kind,
+            kind if waits is None else "defer_when",
             text,
             reference=reference,
             title=title,
             until=checked["until"],
             reason=checked["reason"],
+            then=checked["then"],
+            **({} if waits is None else {"when": waits.message()}),
         )
     verb = "Link" if kind == "link" else "Unlink"
     text = f"{verb} {named} {checked['kind']} {checked['other']}"
@@ -450,7 +474,14 @@ def _run_tick(conn: sqlite3.Connection, action: Mapping[str, object], author: st
 
 def _run_defer(conn: sqlite3.Connection, action: Mapping[str, object], author: str | None) -> None:
     service.defer_work_item(
-        conn, str(action["item"]), until=action["until"], reason=action["reason"], author=author
+        conn,
+        str(action["item"]),
+        until=action["until"],
+        reason=action["reason"],
+        # A question asked before the field was names none.
+        then=action.get("then"),
+        when=conditions.Stated.of(action.get("when")),
+        author=author,
     )
 
 

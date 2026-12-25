@@ -153,7 +153,8 @@ hand in a new task under it: the same holder, every claimed step with its
 claim, the steps `leftover.steps` names, started as it was and with its
 projects, and each holder's top-level session follows the new goal or stage.
 A goal or stage with nothing under it becomes a task again with `to: task`.
-An agent does not convert an item while a question to the owner on it is open.
+An agent does not convert an item while a question to the owner on it is open, and nobody
+converts a goal or stage the owner has not said to start, put off or not: ask them.
 
 A task of which only a part is to go elsewhere, later or to another holder,
 splits that part off: `create_work_item` with `split_from` and the `steps` it
@@ -172,19 +173,59 @@ a count of new comments from 1 to 999 (`3 comments`, `1 comment`), a count and a
 day or time joined by `or`, whichever comes first (`2026-12-01 or 3 comments`), or
 the open item whose close it waits on, and `reason` says why, which the owner reads
 when it comes back. The count takes every comment and reply written on the item
-after it was put off, a person's or an agent's, yours included. It loses its claims and its basis, and the queue gives
+after it was put off, a person's or an agent's, yours included. It loses its claims, and the queue gives
 none of it, nor of the work under a goal or stage put off; whoever holds work under
 one keeps it and hears that it was put off and that it came back. When the day
 comes, the count is reached (as the write of the comment that reaches it ends), or that
-item completes, is cancelled or deleted, the work comes back to triage by itself
-(the record's `returned` says why); an item merged away passes the
-wait to the one it merged into. Under goals and stages all accepted it stays put
-off and the owner is asked instead: do it, later or drop it. Until the owner
-answers, you can neither claim it nor move it anywhere but cancelled
-(`acceptance_question`): wait for the answer. A claim, or any move out of
+item completes, is cancelled or deleted, the work comes back by itself: accepted work
+to ready on the acceptance it had, a goal or stage open again, and work never
+accepted to triage. What it came back with stands in its `wait_outcomes` until somebody
+takes it, and the claim that does says it in `left_outcomes`. An item merged away
+passes the wait to the one it merged into, as it does a watch. The record's `comes_back` says beforehand
+which it will be: `ready`, `triage` or `question`.
+
+`then` decides whether the owner is asked first:
+
+- **Leave it out** (`work`) when a fact ends the wait: a day, a release, another item.
+  That holds when the owner put the work off until it, too: "come back to this when the
+  vendor answers" is their decision already, and its coming carries it out. Asking them
+  again asks for what they said.
+- **Send `then: "ask"`** only when what the work waits for is the owner's word itself:
+  "when the owner asks for it again", "when they come back to the mod". Then nothing but
+  their answer says to do it.
+
+To change it on work put off already, send `defer: {"then": "ask"}` alone: what you do
+not name, the count of comments included, stands. What the owner chose you cannot
+change, and their `later` to a question whether to do the work means `ask`.
+
+When the owner is asked, the work stays put off with the question: do it, later or drop
+it. Until they answer, you can neither claim it nor move it anywhere but cancelled
+(`acceptance_question`): wait for the answer. A claim of work put off with `ask` before that
+answers with `ask_owner_first`, the reason it waited for the owner: ask them before you do
+anything, because your claim ended the wait and nobody else asks. If they say to wait, put
+it off again with `then: "ask"`. A claim, or any move out of
 deferred, ends the wait, and so does merging it into work that is not put off; a
 comment sent in the same call as that claim, move or a new `defer` brings nothing
 back.
+
+### Putting work off until something happens
+
+When a machine can tell that the wait is over, say it in `when`, beside the latest day in
+`until`: whichever comes first brings the work back, saying what came.
+
+```json
+{"id": "MAIN-12", "defer": {"until": "2027-03-01", "reason": "needs the stable 27",
+  "when": {"on": "package", "registry": "npm", "name": "electron-builder", "at_least": "27.0.0"}}}
+```
+
+`when` takes `github`, `package`, `http`, `signal` and
+[a script of your own](watches.md#waiting-for-a-script-of-your-own), with the fields of
+[a watch](watches.md#setting-a-watch); for another item, a day or comments name them in
+`until`. One of the first three is read as you set it, `deferred.when.checked` says what stands there, and no
+limit of a session counts it. It also ends when what you wait for will never come or can no
+longer be read, and the work then comes back with that reason instead of waiting for the
+day. A new `until` without `when` takes the condition away; a new `when` replaces it. Choose
+the day as the date to look yourself if nothing has come.
 
 ### A goal that waits for the owner's word
 
@@ -201,8 +242,12 @@ start it. A comment that says so is missed by the next session, so set it on the
   task with `claim: true` and a move into an active state are refused
   (`start_on_word`), `force` or not. Work already held goes on. You may still file
   tasks there and prepare their descriptions and steps.
-- Never work around the refusal: do not move the task to another goal, file a copy of
-  it elsewhere or do the work unclaimed. Tell the owner what waits for their word.
+- Never work around the refusal: do not file a copy of the task elsewhere or do the work
+  unclaimed. Moving it to another goal or out of this one is refused too, work you hold
+  included. Tell the owner what waits for their word.
+- Tidying goes on: cancel what is not to be done, merge duplicates. Merge a finding nobody
+  accepted into the task that waits, not the other way round. When a merge into accepted work
+  warns that the merged task waited for the word, leave what only that task asked for.
 - When the owner says to start, send `start: {"when": "now", "words": "<what they
   said>"}`. Your own judgement that the time has come is not their word, and neither is
   another agent's. The owner can also start it in Valkama, and you hear it as the
@@ -210,7 +255,7 @@ start it. A comment that says so is missed by the next session, so set it on the
 
 The goal's `start_on_word` says since when it waits, `null` when it does not. The wait
 ends by itself when the goal is closed, put off or moved out to triage, and stands again
-when you take that goal back up.
+when you take that goal back up or its put-off ends.
 
 ## Sources
 

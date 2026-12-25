@@ -19,11 +19,13 @@ import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
 import { optionActionLineSchema } from '@/shared/api/optionActionModel.ts'
 import type { OptionActionLine } from '@/shared/api/optionActionModel.ts'
 import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
-import { promptShown, watchConditionText, whatShown } from '@/shared/lib/composedText.ts'
+import { promptShown, whatShown } from '@/shared/lib/composedText.ts'
 import { actionLine } from '@/shared/lib/optionActionText.ts'
+import { watchConditionText } from '@/shared/lib/watchConditionText.ts'
 
 import { prompt, QUESTIONS, sayIn, state } from './support/composedQuestions.ts'
 import type { Locale } from './support/composedQuestions.ts'
+import { CONDITIONS } from './support/outsideConditions.ts'
 import { readServerFixture } from './support/serverFixtures.ts'
 
 const what = (message: WhatMessage, locale: Locale) =>
@@ -95,6 +97,20 @@ const DECISIONS: [WhatMessage, string, string][] = [
     },
     'removed condition «Old»; rewrote condition «Write it» → «Write all»: the export changed; clarified condition «Test» → «Test it»',
     'снято условие «Old»; переписано условие «Write it» → «Write all»: the export changed; уточнено условие «Test» → «Test it»',
+  ],
+  [
+    {
+      key: 'put_off_when',
+      values: {
+        reference: 'MAIN-12',
+        until: '2026-12-01',
+        comments: null,
+        reason: 'the release',
+        when: { key: 'signal', values: { signal: 'built' } },
+      },
+    },
+    'put off MAIN-12 until 2026-12-01, or on the signal built, whichever comes first: the release',
+    'отложено: MAIN-12 до 2026-12-01 или по сигналу built — что наступит раньше: the release',
   ],
   [
     { key: 'chose', values: { labels: ['One table', 'Docs'] } },
@@ -169,6 +185,17 @@ const WATCHES: [WatchCondition, string, string][] = [
     'при сбросе окна квоты, 2026-12-01T09:00:00Z',
   ],
   [{ key: 'signal', values: { signal: 'built' } }, 'on the signal built', 'по сигналу built'],
+  // The rest of what Valkama reads over the network is in `outsideConditionText.test.ts`.
+  [
+    { key: 'sessions', values: {} },
+    'when every other session on this computer has finished',
+    'когда закончат все остальные сессии на этом компьютере',
+  ],
+  [
+    { key: 'unknown', values: { kind: 'tide' } },
+    'on a condition this version of Valkama does not know: tide',
+    'по условию, которого эта версия Valkama не знает: tide',
+  ],
 ]
 
 const card = { reference: 'MAIN-4', title: 'Old route' }
@@ -201,6 +228,28 @@ const ACTIONS: [OptionActionLine, string, string][] = [
     { key: 'defer', values: { ...card, until: '2026-12-01', reason: 'after the release' } },
     'Put MAIN-4 «Old route» off until <2026-12-01>: after the release',
     'Отложить MAIN-4 «Old route» до <2026-12-01>: after the release',
+  ],
+  [
+    {
+      key: 'defer',
+      values: { ...card, until: '2026-12-01', reason: 'after the release', then: 'ask' },
+    },
+    'Put MAIN-4 «Old route» off until <2026-12-01>, then ask you: after the release',
+    'Отложить MAIN-4 «Old route» до <2026-12-01>, затем спросить вас: after the release',
+  ],
+  [
+    {
+      key: 'defer_when',
+      values: {
+        ...card,
+        until: '2026-12-01',
+        reason: 'the release',
+        then: 'ask',
+        when: { key: 'signal', values: { signal: 'built' } },
+      },
+    },
+    'Put MAIN-4 «Old route» off until <2026-12-01>, or on the signal built, whichever comes first, then ask you: the release',
+    'Отложить MAIN-4 «Old route» до <2026-12-01> или по сигналу built — что наступит раньше, затем спросить вас: the release',
   ],
   [
     { key: 'link', values: { ...card, kind: 'relates-to', other: 'MAIN-5' } },
@@ -260,7 +309,7 @@ describe('a text the service composed', () => {
     expect(new Set(DECISIONS.map(([message]) => message.key))).toEqual(
       new Set(keysOf(whatMessageSchema)),
     )
-    expect(new Set(WATCHES.map(([message]) => message.key))).toEqual(
+    expect(new Set([...WATCHES, ...CONDITIONS].map(([message]) => message.key))).toEqual(
       new Set(keysOf(watchConditionSchema)),
     )
   })
@@ -356,7 +405,7 @@ describe('the line under an option that carries a write', () => {
     const actions = request.fields.flatMap((field) =>
       field.options.flatMap((option) => option.actions ?? []),
     )
-    expect(actions).toHaveLength(4)
+    expect(actions).toHaveLength(5)
     for (const action of actions) {
       expect(action.line.values.reference).toBe(action.item)
       for (const locale of ['en', 'ru'] as const)

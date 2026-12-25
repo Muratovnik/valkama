@@ -39,6 +39,7 @@ import json
 import sqlite3
 from collections.abc import Mapping
 
+from ..sqlite_snapshot import savepoint
 from . import (
     calls,
     consent,
@@ -52,6 +53,7 @@ from . import (
     start_word,
     states,
     subscriptions,
+    wait_circles,
     words,
 )
 from . import transitions as guards
@@ -87,7 +89,8 @@ def move_out(
     takes its basis away. The goal or stage it left records `child_left` with the
     detail `MAIN-12: <reason>`. Refused, with nothing written, without a reason,
     without a parent, for a closed item, for an item whose workflow reaches no triage
-    state, and for an item another session holds unless `force`, which is recorded
+    state, for an agent under a goal or stage that waits for the owner's word to start
+    (`start_on_word`), and for an item another session holds unless `force`, which is recorded
     as `overridden`. The answer is the item, with `moved_out: {from, reason}` and
     what the move to triage says: `released`, `warnings`, `overridden`, and
     `awaiting_confirmation` for the goals and stages it left waiting.
@@ -122,6 +125,8 @@ def move_out(
         identity = str(row["work_item_id"])
         moved: dict = {}
         if not consent.asked_of_mover(conn, row):
+            unkept = start_word.leaving_refusal(conn, row, item, None)
+            guards.refuse([(start_word.TAG, unkept)] if unkept else [], False)
             moved = service.move_to_triage(
                 conn,
                 identity,
@@ -199,7 +204,7 @@ def convert(
     `overridden` and `awaiting_confirmation`.
     """
 
-    with service.one_write(conn) as entered:
+    with service.one_write(conn) as entered, savepoint(conn):
         row = service.locked_row(conn, reference, expected_revision)
         item = read_model.reference(conn, row)
         identity = str(row["work_item_id"])
@@ -242,6 +247,8 @@ def convert(
         if dropped:
             detail += f"; projects dropped: {_listed(dropped, len(detail))}"
         service.log_converted(conn, identity, detail, author)
+        # A goal or stage closes once its work does, so what it waits for may now wait for it.
+        wait_circles.refuse(conn, wait_circles.Change(identity))
         if overridden:
             service.record_overrides(conn, identity, ["claim"], author)
         words.bring_current(conn)

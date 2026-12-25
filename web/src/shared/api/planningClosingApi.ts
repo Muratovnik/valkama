@@ -11,6 +11,7 @@
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import { cancelListSchema } from '@/shared/api/inputRequestAction.ts'
 import { request } from '@/shared/api/planningApi.ts'
+import type { PutOffThen } from '@/shared/api/planningRecordRules.ts'
 import { writeAcknowledged } from '@/shared/api/planningWriteAcknowledged.ts'
 
 /** What would close or be unblocked, even when the goal or stage has nothing open under it. */
@@ -27,14 +28,24 @@ export async function fetchCancelPreview(id: string): Promise<CancelList> {
 
 /**
  * Put work off until `until`, a day such as `2026-12-01` or the reference of the open card whose
- * close it waits on, saying why: the server takes neither without the other.
+ * close it waits on, saying why: the server takes neither without the other. `then` is what is
+ * done once that comes.
  */
 export async function deferWorkItem(input: {
   id: string
   reason: string
+  then: PutOffThen
   until: string
 }): Promise<void> {
   await writeAcknowledged('/api/planning/work-item/defer', { ...input })
+}
+
+/**
+ * Put work off again until what it already waits for, `until`, which takes the condition beside
+ * it away; its reason and what is done once it comes back stay.
+ */
+export async function dropWaitCondition(id: string, until: string): Promise<void> {
+  await writeAcknowledged('/api/planning/work-item/apply', { id, defer: { until } })
 }
 
 /** What a person's closing write leaves as the item's report: what was done, and why. */

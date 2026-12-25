@@ -36,6 +36,9 @@ DESKTOP_MAIN = os.path.join(ROOT, "desktop", "main.js")
 RELEASE = os.path.join(ROOT, "desktop", "release")
 #: The directories this module reads whole, as tests/affected.py takes them.
 READS_DIRECTORIES = ("desktop/release",)
+#: What stops a child PowerShell that hangs. No test here measures its speed, and a machine
+#: busy with other runs takes tens of seconds to start one.
+CHILD_SECONDS = 120
 
 
 def script_source() -> str:
@@ -209,7 +212,7 @@ class NsisProcessTests(unittest.TestCase):
                     ["pwsh", "-NoProfile", "-NonInteractive", "-Command", command],
                     env={**os.environ, "PROBE_PATH": str(path), "VALKAMA_NSIS_EXE": str(app)},
                     capture_output=True,
-                    timeout=15,
+                    timeout=CHILD_SECONDS,
                     check=False,
                 )
                 self.assertEqual(code, result.returncode, result.stderr)
@@ -319,7 +322,7 @@ class InstallationTests(unittest.TestCase):
             env=env,
             input=answer,
             capture_output=True,
-            timeout=25,
+            timeout=CHILD_SECONDS,
             check=False,
         )
         log = (result.stdout + result.stderr).decode("utf-8", errors="replace")

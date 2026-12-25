@@ -36,7 +36,8 @@ CARD = frozenset(
     {
         "reference", "title", "kind", "priority", "revision", "created_at", "updated_at",
         "labels", "source", "state", "open", "container_state", "start_on_word", "acceptance", "triage_stack",
-        "started_at", "waits_for", "cancelled_blockers", "deferred", "returned", "blocked_reason", "watches",
+        "started_at", "waits_for", "awaited", "cancelled_blockers", "deferred", "blocked_reason", "watches",
+        "wait_outcomes", "blocked_before",
         "workable", "withheld", "left_with_summary", "repeats", "returned_from_review", "projects", "claim_ref", "claim_state",
         "last_claim_ref", "closed_at", "lapsed_claim", "url", "parent", "description",
         "checklist", "summary", "verification", "work", "unmerged_work",
@@ -471,6 +472,9 @@ class DeferralFieldTests(CardCase):
                 "until_item": None,
                 "until_comments": None,
                 "reached_at": None,
+                "then": "work",
+                "when": None,
+                "comes_back": "triage",
             },
             card["deferred"],
         )
@@ -478,7 +482,7 @@ class DeferralFieldTests(CardCase):
         self.assertEqual(self.reason, full["deferred"]["reason"])
         self.assertEqual(HOLDER, full["deferred"]["by"]["session_id"])
         self.assertEqual(
-            {"until", "until_item", "until_comments", "reason", "since", "by", "reached_at"},
+            {*card["deferred"], "reason", "since", "by"},
             set(full["deferred"]),
         )
         placed = set(read_model.CARD_FIELDS) | set(read_model.PARTS) | set(read_model.OFF_CARD)
@@ -490,11 +494,13 @@ class DeferralFieldTests(CardCase):
             "until_item": None,
             "until_comments": 999,
             "reached_at": "2099-01-01T00:00:00Z",
+            "then": "work",
+            "comes_back": "question",
         }
         self.assertLessEqual(len(compact(card["deferred"])), len(compact(widest)))
-        # 90 characters for the moment and the reference, and the count's key and three
-        # figures beside them.
-        self.assertLessEqual(len(compact(widest)), 110)
+        # 90 characters for the moment and the reference, the count's key and three
+        # figures beside them, and two words for what is done then.
+        self.assertLessEqual(len(compact(widest)), 160)
 
     def test_an_item_that_came_back_carries_why_until_it_moves(self) -> None:
         waited = self.item("Waited on")
@@ -512,20 +518,21 @@ class DeferralFieldTests(CardCase):
         )
         card = self.read()
         self.assertNotIn("deferred", card)
+        [came] = card["wait_outcomes"]
         self.assertEqual(
-            {"because": "completed", "item": waited},
-            {name: card["returned"][name] for name in ("because", "item")},
+            {"key": "put_off_item", "values": {"reference": waited, "how": "completed"}},
+            came["outcome_message"],
         )
-        self.assertEqual(card["returned"], self.http()["returned"])
-        self.assertLessEqual(len(compact(card["returned"])), 100)
+        self.assertEqual([came], self.http()["wait_outcomes"])
+        self.assertLessEqual(len(compact(came)), 400)
         self.agent(
             "apply_work_item_changes",
             id=self.ref,
             transition={"state": "ready", "acceptance": "assignment"},
         )
-        self.assertNotIn("returned", self.read())
-        self.agent("apply_work_item_changes", id=self.ref, transition={"state": "triage"})
-        self.assertNotIn("returned", self.read(), "a move of its own to triage is no return")
+        self.assertEqual([came], self.read()["wait_outcomes"], "nobody took it yet")
+        self.agent("claim_work_item", id=self.ref)
+        self.assertNotIn("wait_outcomes", self.read())
 
 
 class BlockedReasonTests(CardCase):

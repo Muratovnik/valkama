@@ -4,6 +4,7 @@
  * beyond each field's own shape.
  */
 
+import { watchConditionSchema } from '@/shared/api/composedTextModel.ts'
 import {
   blankable,
   boundedList,
@@ -13,6 +14,8 @@ import {
   uniqueList,
   z,
 } from '@/shared/api/contract.ts'
+import { checkedSchema } from '@/shared/api/outsideConditionModel.ts'
+import { serverText } from '@/shared/api/planningText.ts'
 import { enumField, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 import { watchSchema } from '@/shared/api/watchModel.ts'
 
@@ -22,7 +25,7 @@ export const LINK_KINDS = ['blocks', 'discovered-from', 'duplicates', 'relates-t
 /**
  * Why the take-next queue does not give an item, in the order a record names them:
  * a goal or stage, not in a ready state, held, waiting on a blocker, an open question
- * to the owner, a goal or stage to start on the owner's word, no way into work from its
+ * to the owner, a condition the task waits for itself, a goal or stage to start on the owner's word, no way into work from its
  * state, a goal or stage over it in triage, deferred, to start on that word, waiting to be
  * cancelled, waiting or closed, a space whose owner hands out work by hand, and, in a read of
  * one space, an item of another space that the read holds for a project it names.
@@ -33,6 +36,7 @@ const WITHHELD_CODES = [
   'held',
   'waits',
   'question',
+  'watch',
   'start_on_word',
   'no_start',
   'ancestor_triage',
@@ -73,13 +77,20 @@ export const lapsedClaimField = () =>
     at: boundedText(ISO, 96),
   }).nullable()
 
+/** What is done once put-off work comes back: back to work, or the owner is asked first. */
+const PUT_OFF_THEN = ['work', 'ask'] as const
+export type PutOffThen = (typeof PUT_OFF_THEN)[number]
+const COMES_BACK = ['ready', 'question', 'triage'] as const
+
 const REFERENCE = () => boundedText(/^[A-Z][A-Z0-9]{1,7}-[1-9]\d{0,8}$/u, 20)
 
 /**
  * The condition of an item put off, only while it stands in a deferred state: the moment, the
  * count of new comments or both, whichever comes first, or the item it waits on alone; why,
- * since when and who put it off; and when the condition came while the owner is asked whether to
- * take it up again.
+ * since when and who put it off; when the condition came while the owner is asked whether to
+ * take it up again; what was chosen to be done once it comes, `null` on work put off before that
+ * was asked; where the work will go then, as the tree and the settings stand now; and in `when`
+ * the condition beside the moment whose coming brings it back sooner, with how its checks go.
  */
 const deferredField = () =>
   strictObject({
@@ -90,6 +101,15 @@ const deferredField = () =>
     since: boundedText(ISO, 96),
     by: strictObject({ author: blankable(128).nullable(), session_id: blankable(200).nullable() }),
     reached_at: boundedText(ISO, 96).nullable(),
+    then: enumField(PUT_OFF_THEN).nullable(),
+    comes_back: enumField(COMES_BACK),
+    when: strictObject({
+      on: boundedText(/^[a-z][a-z0-9_-]*$/u, 64),
+      condition: serverText(),
+      condition_message: watchConditionSchema,
+      since: boundedText(ISO, 96),
+      checked: checkedSchema.nullable(),
+    }).nullable(),
   }).refine(
     (found) =>
       found.until_item === null
@@ -97,20 +117,6 @@ const deferredField = () =>
         : found.until === null && found.until_comments === null,
     { message: 'expected a moment, a count of comments or both, or an item alone' },
   )
-
-/**
- * Why an item in triage came back from being put off: the day, the count of new comments, or what
- * became of the item.
- */
-const RETURN_CAUSES = ['date', 'comments', 'completed', 'cancelled', 'deleted'] as const
-
-/** Why and when an item came back, only while its newest move is the return. */
-const returnedField = () =>
-  strictObject({
-    because: enumField(RETURN_CAUSES),
-    item: REFERENCE().nullable(),
-    at: boundedText(ISO, 96),
-  })
 
 /**
  * What became of steps no longer on the item as they were, only when its history says so:
@@ -150,14 +156,16 @@ const appliedField = () =>
 
 /**
  * What a record says of the conditions the item waits on, each only while it holds: why it waits
- * while put off and why it came back, the person's word an accepted goal or stage starts on, which
+ * while put off, the person's word an accepted goal or stage starts on, which
  * is null while it waits for none, what became of steps taken off, reworded or moved to another
- * item, the ones a creation wrote with it, and the watches waiting on it.
+ * item, the ones a creation wrote with it, and the watches waiting on it. `if_put_off` is where an
+ * open item would go once a condition came, were it put off now to go back by itself, only where
+ * that is not back to work.
  */
 export const waitingShape = {
   applied: appliedField().optional(),
   deferred: deferredField().optional(),
-  returned: returnedField().optional(),
+  if_put_off: enumField(['question', 'triage']).optional(),
   start_on_word: startOnWordField().nullable().optional(),
   conditions_changed: conditionsChangedField().optional(),
   watches: boundedList(watchSchema, 20).optional(),

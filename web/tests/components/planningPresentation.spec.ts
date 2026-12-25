@@ -13,6 +13,7 @@ import type { WorkItem, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
+import cameBack from '../fixtures/server/card-came-back.json'
 import { stateOf } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
 
@@ -144,6 +145,39 @@ describe('Planning semantic presentation', () => {
 
     await wrapper.setProps({ item: workItem() })
     expect(wrapper.find('[data-part="blocked-reason"]').exists()).toBe(false)
+  })
+
+  it('says on a ready task what the last watch to fire on it brought, after no sign of a wait', async () => {
+    const [outcome] = cameBack.state.payload.work_item.wait_outcomes
+    const later = {
+      ...outcome,
+      event_id: 341,
+      outcome_message: { key: 'signal', values: { signal: 'key-checked', did: null } },
+      note: 'by `hand`',
+    }
+    const item = workItem({ wait_outcomes: [outcome, later] as WorkItemBrief['wait_outcomes'] })
+    const wrapper = mount(WorkItemTile, { props: { item }, global: { plugins: [i18n()] } })
+    const came = wrapper.get('[data-part="outcome-reason"]')
+    expect(came.text()).toBe('The condition came: the signal key-checked came')
+    const described = wrapper.get('.tile-open').attributes('aria-describedby') ?? ''
+    expect(described.split(' ')).toContain(came.attributes('id'))
+
+    const sign = came.get('svg').html()
+    const ran_out = {
+      ...later,
+      state: 'expired',
+      outcome_message: { key: 'ran_out', values: {} },
+    }
+    const over = [outcome, ran_out] as WorkItemBrief['wait_outcomes']
+    await wrapper.setProps({ item: { ...item, wait_outcomes: over } })
+    const ended = wrapper.get('[data-part="outcome-reason"]')
+    expect(ended.text()).toBe('The wait ended: the time ran out; the condition did not come')
+    expect(ended.get('svg').html()).not.toBe(sign)
+
+    // Blocked, the task says why it stands: its card says the outcome beside that.
+    await wrapper.setProps({ item: { ...item, blocked_reason: 'The key is wrong' } })
+    expect(wrapper.find('[data-part="outcome-reason"]').exists()).toBe(false)
+    expect(wrapper.get('[data-part="blocked-reason"]').text()).toContain('The key is wrong')
   })
 
   it('prints kind and priority as glyphs around the reference, only when they differ from the norm', async () => {

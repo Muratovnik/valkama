@@ -114,9 +114,9 @@ changed. `url` is described in [The address of a work item](#the-address-of-a-wo
 | Tool | Also carries |
 | --- | --- |
 | `create_work_item` | `title`, `kind`, `priority`; `similar`, up to three open items of the space that read like the new one, each `{reference, title}`, best first and possibly empty; `label_hints` when there are any ([Labels spelled another way](#labels-spelled-another-way)); `applied` when it took `claim`, `links` or `group`, and `waits_for_owner` when a group waits for the owner ([A group of findings](#a-group-of-findings)); `started` and `warnings` from its claim when there are any; `project_roots` when it took `claim` |
-| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `estimate` or `estimate_missing` ([Estimates agents name](#estimates-agents-name)); `started`, `previous_claim` ([Work an earlier holder left](#work-an-earlier-holder-left)), `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
-| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `estimate` or `estimate_missing`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `previous_claim` when nobody held the task; `overridden` when `force` carried another holder's claim through |
-| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `estimate` or `estimate_missing` when it claimed or estimated the item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` and `previous_claim` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
+| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `estimate` or `estimate_missing` ([Estimates agents name](#estimates-agents-name)); `started`, `previous_claim` ([Work an earlier holder left](#work-an-earlier-holder-left)), `left_outcomes` ([Outcomes nobody took up](#outcomes-nobody-took-up)), `left_waits` ([What a waiting watch means for its task](#what-a-waiting-watch-means-for-its-task)), `ask_owner_first` ([Putting work off](#putting-work-off)), `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
+| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `estimate` or `estimate_missing`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `previous_claim`, `left_outcomes`, `left_waits` and `ask_owner_first` when nobody held the task; `overridden` when `force` carried another holder's claim through |
+| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `estimate` or `estimate_missing` when it claimed or estimated the item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started`, `previous_claim`, `left_outcomes`, `left_waits` and `ask_owner_first` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
 | `merge_work_items` | `merged`, what each item moved (see [Merging items that are one change](#merging-items-that-are-one-change)); `warnings` and `overridden` when there are any |
 
 `project_roots` is the root of each project the claimed task changes, or of its
@@ -394,9 +394,12 @@ model; the card's `state` has no `is_terminal`:
 | `started_at` | when work on it began: its first claim or its first entry into `active`, `review` or `completed`. A goal's or stage's is the earliest of the work under it |
 | `waits_for` | the open items that block it |
 | `blocked_reason` | what was said as the item came to the `blocked` state it stands in, only while it stands there and only when something was: in its full record, on its card and in the rows of a space's view. A reason of an earlier spell is never said for this one |
+| `awaited` | what the task [waits for itself](#what-a-waiting-watch-means-for-its-task), by watches of whoever holds it or held it last, oldest first: each `watch_id`, `condition` in words, `condition_message` with its [key and values](#texts-the-service-composes) and `expires_at`. Only on an open task and only while there is one |
+| `wait_outcomes` | what its [watches](#watches), its being [put off](#putting-work-off), the owner's answer or a forgotten block brought since it was last taken, oldest first and at most the newest 20, only while it is open and has some: in its full record, on its card and, for work in a `ready` state, in the rows of a space's view. See [Outcomes nobody took up](#outcomes-nobody-took-up) |
+| `blocked_before` | beside `wait_outcomes`, the reason it was blocked with before such an outcome put it back in the queue, until it moves again |
 | `cancelled_blockers` | the cancelled items still linked `blocks` to it, by reference, which `waits_for` no longer names: the work it waited for will not be done. Only on open work and only when there is one; it lasts while the link stands |
 | `workable` | whether its space's take-next queue may give it now: `withheld` is empty. It is the rule `claim_ready_work_item` takes work by |
-| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, `start_on_word` and `ancestor_start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step, unless [a subagent that stopped](#who-holds-a-claim-or-a-step) left it), `waits` (an unfinished blocker), `question` (an open question to the owner), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
+| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, `start_on_word` and `ancestor_start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step, unless [a subagent that stopped](#who-holds-a-claim-or-a-step) left it), `waits` (an unfinished blocker), `question` (an open question to the owner), `watch` (nobody holds it and a watch its last holder left [still waits](#what-a-waiting-watch-means-for-its-task)), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
 | `left_with_summary` | `true`, only on an open task that already has a closing summary while nobody holds it or a step of it, in a `triage`, `deferred` or `ready` state: its work may be done already, so read the summary before taking it. A reopened task keeps its summary and carries the field too; work under way, blocked, in review or closed never does, and neither does a goal or stage. It says nothing to the queue, which gives such a task in its usual place |
 | `repeats` | how many agent sessions wrote a comment on it since it last came to stand in a `ready` state, only on a `ready` task nobody holds and only from 5 on: several sessions met what it describes and nobody took it. A session counts once however much it wrote, a subagent as its session, and a call that proved no session does not count. It puts the task right after urgent work in [the order of work](#the-order-of-work) and asks nobody; a claim or any change of state ends it. A list row, a search row and the acknowledgement of a write carry it too |
 | `projects` | the projects it changes, by `project_id`: each with the registry's `display_name` (`null` while the registry does not record it) and its `source`, `named`, `commits` or `migrated` (see [The projects an item changes](#the-projects-an-item-changes)). A goal's or stage's are those of every task under it |
@@ -462,7 +465,11 @@ which the owner's question whether to do it stands: it stays in `triage` for the
 answer, named in `warnings` as `MAIN-12 stays in triage: the owner has not decided
 whether it is to be done (question <id>)`, and a goal or stage left so stops the
 descent as a deferred one does. A person's write takes it along, and that ends
-the question as withdrawn.
+the question as withdrawn. A goal or stage that comes back [by its
+condition](#putting-work-off), or that an agent opens without `acceptance`, is no
+one's word on the work under it: it leaves out the same items, and accepts the rest,
+goals and stages too, only where the owner's setting `task_in_goal` is `agent`. Where
+it is `human` they stay in `triage`, and `warnings` counts them.
 
 A record carries no `container` and no `ready` field: `kind` says which items
 hold others, and `workable` which may be taken.
@@ -477,7 +484,7 @@ the same at any setting. A point of the setting is `agent` or `human`:
 | Point | The agent's write it decides |
 | --- | --- |
 | `proposed_goal` | `create_work_item` of a goal with no parent, which then lies in `triage`, and a move of such a goal out of `triage` into accepted work without `acceptance`, which accepts it on `agent` |
-| `task_in_goal` | a task filed under goals and stages all accepted and open, or moved there by `parent` or out of `triage` into them |
+| `task_in_goal` | a task filed under goals and stages all accepted and open, or moved there by `parent`, or out of `triage` or `deferred` into accepted work without `acceptance` while nobody accepted it |
 | `cancel_outside` | a cancel of an item that its own work did not file |
 | `cancel_shared` | a cancel of work other live sessions do |
 | `condition` | a removal or rewording of a step of a goal or stage |
@@ -488,7 +495,9 @@ the same at any setting. A point of the setting is `agent` or `human`:
 
 Two switches stand beside them, `queue` (`on`, or `off` where the owner hands out
 work by hand, see [The order of work](#the-order-of-work)) and `triage_reminder`.
-A third, `estimate_required`, says whether an agent must name an estimate to take
+The switch `agent_scripts` says whether the [scripts agents registered](#scripts-as-conditions)
+run; it is `on` until the owner turns it off, no set names it, and only the common setting has
+it: a space neither shows nor takes it. Another, `estimate_required`, says whether an agent must name an estimate to take
 work ([Estimates agents name](#estimates-agents-name)); it is `off` until the owner
 turns it on, and no set names it. There are
 four numbers: `triage_age_days` (10, from 1 to 365), `triage_count` (100,
@@ -529,7 +538,12 @@ owner is asked a question on it, and the answer of the write carries:
 ```
 
 `what` is the line the summary of decisions would carry, in English; the
-interface says it from its key ([Texts the service composes](#texts-the-service-composes)). The same write sent
+interface says it from its key ([Texts the service composes](#texts-the-service-composes)). A task put off and
+accepted by nobody, moved into accepted work, stays put off with the question of
+purpose `return`, the one asked once its condition comes ([Putting work
+off](#putting-work-off)): no write is kept back for it, so `action` is `null`, and nobody
+withdraws it. One cancelled before anybody accepted it is refused with `[acceptance]`: move
+it to `triage`, and its move from there asks. The same write sent
 again while it waits answers the same and writes nothing; another write of the
 point on the item is refused with `[participation]`. The top-level session that
 asked follows the item, unless it holds it. A goal waits in `triage` without a
@@ -687,6 +701,15 @@ While it stands:
   start: do not start MAIN-12. Once the owner says to start, lift it on MAIN-3 with
   start {when: now, words: what the owner said} in apply_work_item_changes`;
 - work a session already holds, by its claim or by a step, stays with it and goes on;
+- an agent moves nothing out from under it, neither to another goal or stage by `parent`,
+  one that waits for a word of its own included, nor to the top level by `move_out`: `[start_on_word]
+  MAIN-3 waits for the owner's word to start, and MAIN-12 stays under it until then: …`. So it
+  is for work the session holds and for a stage with work under it. A session asked whether
+  a cancel may end its work still moves that out;
+- tidying goes on: an agent cancels work there, splits it, converts it and merges it with its
+  duplicates, and each part waits as the whole does. A merge into a task outside the goal says
+  in `warnings` that the merged one waited for the word, and is refused with
+  `[start_on_word]` where nobody accepted the survivor: merge that one into the task instead;
 - a person's claim, launch or move goes through, and the goal keeps waiting. While the
   launched client runs, its session takes steps there whatever id it names itself by;
 - a stage under it says `ancestor_start_on_word` too, and an open question with a purpose,
@@ -704,11 +727,14 @@ well, `applied.start` names that goal in `waits_on`: the work goes on waiting fo
 
 It ends unanswered when the goal is closed, deleted, put off or moved out to
 `triage`. An agent that takes such a goal back up finds it waiting again, with the
-owner's words it was set by, and the answer's `warnings` says so; a person's own move
-and the owner's answer that takes it on do not. A goal that waits is not converted into
-a task. Merged into an accepted
-open goal, it makes that goal wait, which keeps one question when it waited already;
-a merge into a goal that is not accepted is refused.
+owner's words it was set by, and the answer's `warnings` says so. So does one that
+comes back by its condition. A person's own move
+and the owner's answer that takes it on do not. Until then
+it has not started, wherever it stands: put off, moved out to `triage` or closed, it is
+still not converted into a task, and an agent neither claims work under it by number nor
+moves it elsewhere (`[start_on_word]`). Merged into an accepted open goal, waiting or put off as it waited, it
+makes that goal wait, which keeps one question when it waited already; a merge into a goal
+that is not accepted is refused.
 
 #### Texts the service composes
 
@@ -740,7 +766,10 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `task_filed`, `task_moved_in` | `reference`, `goal`, `title`: an agent files the task in an accepted goal, or moves it there |
 | `task_moved_to` | `reference`, `goal`, `state` (the state's key), `title`: an agent moves a task in a goal to a state |
 | `goal_proposed`, `goal_came_back` | `reference`, `title`: an agent proposes a goal; a goal came back from being put off |
-| `put_off_asked` | `reference`, `kind` (`goal` or `stage`), `title`, `until` (a day, a time or a reference, or `null`), `comments` (a count of new comments, or `null`; with `until` a day or time, whichever comes first), `reason` |
+| `put_off_asked` | `reference`, `kind` (`goal` or `stage`), `title`, `until` (a day, a time or a reference, or `null`), `comments` (a count of new comments, or `null`; with `until` a day or time, whichever comes first), `reason`, `then` (`work` or `ask`; absent on one asked before schema 37) |
+| `put_off_when_asked` | as `put_off_asked`, and `when` (`{key, values}` of a watch's condition): it also comes back when that comes |
+| `put_off_when_came` | `reference`, `outcome` (`{key, values}` of a watch's outcome), `note` (untrusted text, or `null`): its wait for a condition is over |
+| `put_off_taken_up` | `reference`, `title`: an agent moves a task, put off and accepted by nobody, into accepted work before its condition came |
 | `put_off_came` | `reference`, and what came: the moment `until`, the count `comments` or the item `item`, the other two `null` |
 | `cancel_asked` | `reference`, `point` (`cancel_outside` or `cancel_shared`), `title`, `reason` or `null`, `sessions_asked`, `objections` (`[{session, reason}]`), `unanswered` (sessions) |
 | `cancel_consent` | `reference`, `title`, `reason` or `null`: asked of a session at work |
@@ -748,14 +777,15 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `steps_asked` | `reference`, `kind`, `title`, `removed` (texts), `rewritten` (`[{from, to}]`), `reason` |
 | `group_asked` | `count`, `title` |
 | `watch_fired` | `reference`, `condition` (the watch's `condition_message`): a watch set to ask the owner fired |
-| `script_asked` | `reference`, `every` (minutes), `timeout` (seconds), `until`, `shown` (the block with the script's whole text), `known` (whether Valkama can tell which file the program runs), `files` (how many it fixes), `contents` (their blocks, `null` when there are none), `before` (`refused`, `revoked` or `null`): a watch waits on a [script](#scripts-of-watches) |
+| `watch_ended` | `reference`, `condition`, `outcome` (`{key, values}` of a watch's outcome): such a watch ended without its condition |
 
 | Key of an option's action | Values |
 | --- | --- |
 | `transition` | `reference`, `title`, `state`, `reason` or `null` |
 | `close` | `reference`, `title`, `state`, `summary` (`{done, next, why?, friction?}`) |
 | `tick` | `reference`, `title`, `step` (the step's text) |
-| `defer` | `reference`, `title`, `until`, `reason` |
+| `defer` | `reference`, `title`, `until`, `reason`, `then` (absent on one asked before schema 37) |
+| `defer_when` | as `defer`, and `when` (`{key, values}` of a watch's condition) |
 | `link`, `unlink` | `reference`, `title`, `kind`, `other` |
 
 | Key of a decision | Values |
@@ -765,12 +795,13 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `cancelled` | `reference`, `question` (the answered question it follows, or `null`) |
 | `closed` | `reference` |
 | `put_off` | `reference`, `until`, `comments`, as `put_off_asked` has them, `reason` |
+| `put_off_when` | the same, and `when` (`{key, values}` of a watch's condition) |
 | `steps` | `changes` (`[{change, before, after}]`, `change` `removed`, `rewrote` or `clarified`), `reason` or `null` |
 | `chose` | `labels` |
 | `group` | `title`, `answer` (`do`, `later` or `drop`), `count` |
 
-A watch's condition is composed each time the item is read, from the watch's row, and its
-key is the condition's own name, `on`:
+A condition, of a watch or of put-off work, is composed each time the item is read, from the
+row, and its key is the condition's own name, `on`, or for `github` and `http` the form of it:
 
 | Key of a watch's condition | Values |
 | --- | --- |
@@ -779,10 +810,18 @@ key is the condition's own name, `on`:
 | `silence` | `reference` or `question`, the other `null` (both `null` once the item was deleted), `days` |
 | `moment` | `at` (the stored time), `quota` (`true` for a quota window's reset) |
 | `signal` | `signal` (the signal's name) |
-| `script` | `command` (its arguments in a line, shortened), `every` (minutes) |
+| `sessions` | none: every other agent session on this machine has finished |
+| `script` | `command` (its arguments in a line, shortened), `every` (minutes): a [registered script](#scripts-as-conditions) exits 0 |
+| `github_commit` | `repository`, `commit`: its checks finish |
+| `github_release` | `repository`, `tag`: something newer is released |
+| `github_thread` | `target` (`owner/name#7`), `what` (`pr` or `issue`), `awaits` (`merged`, `closed` or `answered`) |
+| `package` | `registry` (`npm` or `pypi`), `name`, `version`, `newer` (`true` for newer than it, `false` for it or newer) |
+| `page` | `url`, `test` (`exists`, `contains`, `equals`, `at_least` or `changed`), `field` (a JSON Pointer, or `null` for the page's text), `value` (`null` for `exists`) |
+| `unknown` | `kind`: a condition another build of Valkama knows, by its name |
 
 How a watch ended is composed when it ends and stored with it (`outcome_key` and
-`outcome_values` of `work_item_watches`, schema 33), `null` on a watch that ended before:
+`outcome_values` of `work_item_watches`, schema 33), `null` on a watch that ended before
+and on one that ended by the owner's word on its script, which schema 37 no longer keeps:
 
 | Key of a watch's outcome | Values |
 | --- | --- |
@@ -791,25 +830,66 @@ How a watch ended is composed when it ends and stored with it (`outcome_key` and
 | `silent` | `question` (`null` for an item), `days`, `did`: fired, the item or the question stood that long with nothing new |
 | `moment` | `at`, `quota`, `did`: fired, the moment came or the quota window reset |
 | `signal` | `signal`, `did`: fired, the signal came |
+| `sessions` | `count`, `finished`, `waiting`, `asking`, `expecting`, `expected`, `did`: fired, `count` other sessions finished, `waiting` more stand in the middle of a turn for a person's answer and `expecting` more ended their turn and wait for others; `finished` and `asking` name up to ten of each by id, the latest heard first, and `expected` up to ten as `{session, on, more}`: the first three things it waits for, each a key with its values, and how many more there are |
 | `script` | `did`: fired, the script exited 0 |
-| `script_broken` | `failure` (`exit`, `timeout` or `start`), `code` (or `null`), `errors` (in a row): expired, the script erred |
-| `script_refused`, `script_revoked` | none: expired, the owner refused the script or took the approval back |
+| `script_never` | none: expired, the script answered 20, it never will |
+| `script_changed` | `files` (the first five): expired, they are not what was registered, and the script did not run |
+| `script_gone` | none: expired, the script is registered no more |
+| `script_idle` | `since`, `off`: expired, or the day in `until` came, while the script was due and had not run after `since`, so nobody checked the condition; `off` says that the owner had turned the scripts of agents off |
+| `script_broken` | `failure` (`exit`, `timeout` or `start`), `code` (or `null`), `errors` (in a row): expired, the script erred, under an earlier build |
 | `ran_out` | none: expired, its time ran out before the condition came |
 | `deleted` | none: expired, the item it waited on was deleted |
 | `closed` | `reference`, `closed` (the state's key it closed in), `state`: expired, the item closed elsewhere |
+| `cannot_come` | `reference`, `state`, `goal` (`true` for a goal or stage, `false` for a task): expired, the item was converted and never comes to that state |
 | `unanswerable` | `status` (`declined`, `expired` or `deleted`): expired, the question will not be answered |
 | `not_waiting` | none: expired, the question whose silence it waited for no longer waits |
+| `checks` | `repository`, `commit`, `result` (`passed` or `failed`), `failed` (the first names), `failures`, `total`, `url`, `did`: fired, the checks finished |
+| `github_ended` | `target`, `how` (`merged` or `closed`), `url`, `did`: fired |
+| `github_answered` | `target`, `by`, `url`, `did`: fired |
+| `github_missed` | `target`, `how`, `awaits`, `url`: expired, it ended so that what was awaited will not come |
+| `released` | `repository`, `tag`, `url`, `did`: fired |
+| `published` | `registry`, `name`, `version`, `url`, `did`: fired |
+| `page` | `url`, `test`, `field`, `value` (what stood there or the title, or `null`), `did`: fired |
+| `unreadable` | `error` (`{key, values}`, below), `since`, `gone`: expired, it could not be read for a day, or at once where it is `gone` |
 | `cancelled` | `by` (`owner` or `session`, the one that set it) |
+| `item_closed` | none: the item it stood on closed; cancelled where the session that set the watch closed it, expired where anybody else did |
+| `item_deleted` | `reference`: expired, a person deleted the item it stood on |
+| `owner_answered` | `question` (its `request_id`), `status` (`answered` or `declined`): no watch, a blocked task went back to the queue on the owner's answer |
+| `block_forgotten` | `days`: no watch, a blocked task went back to the queue after that long with nothing new |
 
-`did` is what a fired watch's action did, `null` for a watch that only wakes, or
-`{"key": …, "values": {…}}`:
+`did` is what a watch's action did, `null` for a watch that only wakes, or
+`{"key": …, "values": {…}}`. A watch that expired carries it only where its action did
+something. Put-off work that came back for its condition keeps the same keys, `did` `null`:
 
 | Key of what a watch did | Values |
 | --- | --- |
 | `asked` | none: the owner was asked |
 | `to_triage` | none: the item went back to triage |
+| `held` | none: the item stayed with somebody else who holds it |
+| `overtaken` | none: the item stayed where it stood, since somebody else took it, moved it or accepted it after the watch was set, or a merge brought the watch to it |
 | `in_triage`, `closed`, `no_triage` | none: the item stayed, as it stood in triage already, is closed, or its workflow reaches no triage from where it stands |
 | `refused` | `refusal` (the refusal's text as the service wrote it): the move back to triage was refused |
+
+How the checks of a condition go is said the same way, in `seen_message` and
+`error_message` of [`checked`](#conditions-of-the-world-outside):
+
+| Key of what stands there | Values |
+| --- | --- |
+| `checks` | `done`, `total` |
+| `open`, `none` | none: the pull request or issue is open; nothing stable was released |
+| `version` | `version` |
+| `missing` | `status`: no page yet, 404 or 410 |
+| `page`, `value` | `title`; `value` of the field |
+| `script` | `said`: the script answered 10, not yet; the end of what it wrote |
+
+| Key of why it could not be read | Values |
+| --- | --- |
+| `status` | `status` |
+| `timeout`, `network`, `redirects`, `large`, `address`, `limited`, `shape`, `not_json`, `robot`, `broken` | none: too slow, unreachable, redirects that never end, too large, an address that cannot be read, GitHub's limit, another shape, no JSON, a page for robots, a fault of Valkama's own |
+| `private` | `host`: no public address |
+| `no_field`, `no_version` | `field`; `value`, which is no number and no version |
+| `script_exit` | `code`, which is no answer; `said`, the end of what the script wrote |
+| `script_timeout`, `script_start` | `seconds` it was given; `reason` it could not be started |
 
 A key or a value not in these lists is new in a release of the server and the web
 together.
@@ -1387,7 +1467,7 @@ it. It carries, in this order:
 | --- | --- |
 | `reference`, `title`, `kind`, `priority` | as [The work model](#the-work-model) names them |
 | `state` | `key`, `name` and `category`; `null` for an accepted open goal or stage. `open` says whether the work is over |
-| `open`, `container_state`, `acceptance`, `started_at`, `waits_for`, `blocked_reason`, `workable`, `withheld`, `left_with_summary` | as [The work model](#the-work-model) says |
+| `open`, `container_state`, `acceptance`, `started_at`, `waits_for`, `awaited`, `blocked_reason`, `wait_outcomes`, `blocked_before`, `workable`, `withheld`, `left_with_summary` | as [The work model](#the-work-model) says |
 | `returned_from_review` | only on work the owner returned from review, until it enters review again or closes: `request_id`, `at`, `reason` (the owner's words, `cut: true` past 1500 characters) and `line_remarks` (how many remarks on lines came with it, only when there are any). The steps and the summary are from before the return |
 | `projects` | the projects the item changes, each with its `project_id`, `display_name` and `source`, as [The projects an item changes](#the-projects-an-item-changes) says |
 | `claim_ref`, `claim_state`, `last_claim_ref`, `lapsed_claim`, `closed_at` | who holds it and how the lease stands; who held it last; whose claim the sweep released, as [Claims are leases](#claims-are-leases) says; and when it closed, when it last entered its finished state as [A close ends the claims](#a-close-ends-the-claims) says, `null` while it is open |
@@ -4451,110 +4531,377 @@ Each is a row of `work_item_watches`, waiting until it fires, expires or is canc
 the item's record lists the waiting ones in `watches`, each with `watch_id`, `on`,
 `condition` in words and its key and values in `condition_message`
 ([Texts the service composes](#texts-the-service-composes)), `action` (`wake`, `to_triage` or `ask`), `wakes` (`all` or
-`setter`), `by` (`session_id`, `agent_id`), `since`, `expires_at` and `state`. Its history
+`setter`), `by` (`session_id`, `agent_id`), `since`, `expires_at`, `state` and
+[`wake`](#whether-a-watch-wakes-its-session). Its history
 records `watch_set`, and `watch_fired`, `watch_expired` or `watch_cancelled` with the
 detail `<watch_id> <outcome>`, the outcome followed by `; note (untrusted text): …`
-where a signal carried a note. Each of these events, read on the item, carries `watch`,
+where a signal carried a note. A watch whose condition or action another build wrote is
+listed under the name it has, `on` or `action`, and does nothing until its time runs out. Each of these events, read on the item, carries `watch`,
 the words a person reads it in, from the row of the watch its detail names:
 `condition` (as `condition_message`), `action`, `outcome` (as `outcome_message`, `null`
 while it waits or for one that ended before schema 33) and `note` (or `null`). An event
 whose watch is gone carries none. A watch set to `to_triage` moves its item with the note
-`a watch fired: <watch_id>`.
+`a watch fired: <watch_id>`. So does the return of a [blocked task](#outcomes-nobody-took-up),
+with `a watch ended: <watch_id>` where the watch expired.
 
 A watch fires once: the UPDATE that ends it requires it to be waiting, and its event
 and its action are written in the same transaction. A state and an answer are read at
-the end of the write that makes them, whichever path wrote its `transitioned` or
-`request_answered`; a moment, a silence and an expiry are the [sweep's](#the-planning-sweep).
-What a watch's action writes fires no other watch. A watch's end wakes the session that
-set it whatever else it hears of the item, outside the hourly limit of other sessions'
+the end of the write that makes them, whichever path wrote its `transitioned`, `opened`,
+`awaiting_confirmation` or `request_answered`, and again at every pass of the sweep, as they
+stand then; a moment, a silence, [the other sessions' end](#watches-on-the-other-sessions) and an
+expiry are the [sweep's](#the-planning-sweep), and
+a condition outside Valkama its [checks'](#conditions-of-the-world-outside).
+A watch that expires carries its action out as one that fired does: what it waited for did
+not come, and somebody must hear of it. `to_triage` moves only an item the watch still speaks
+for: open, held by nobody else, and neither taken, moved to another state nor accepted by
+anybody but the watch's session since the watch was set. Otherwise the item stays, and the
+outcome, which the item's holder hears too, says why (`held`, `overtaken`). A lease that ran out is
+nobody's decision. `ask` puts no question on a closed item.
+
+A close of the item ends every watch left on it (`item_closed`) and does none of their
+actions: cancelled where the session that set the watch closed the item, and expired, which
+wakes that session, where anybody else did. An agent's `delete_work_item` is refused while a
+watch of another live session waits on the item: close it as `cancelled` instead. A session that
+ended, or was silent past its lease, stops no delete. A person's delete always passes: each
+watch of another live session ends as expired with `item_deleted`, on the goal or stage over the
+item or, with none, on an item that session worked on, and wakes it; the others go with the item.
+That item's history keeps the line, and its `wait_outcomes` leave it out: it says nothing of its work.
+
+A [merge](#merging-items-that-are-one-change) ends no watch: those on the merged item wait on
+the survivor. A task converted into a goal or stage leaves its watches on the new task its work
+went to, and those for a state of the task itself or for silence on it wait for the same of the
+new one. A wait that left an item so is still found by that item's number: a `signal` sent to it
+fires the watch, or brings back the put-off work, where that stands now, and the session that
+set the watch cancels it by it. A watch of the same name that never stood on that item is not fired.
+
+A goal or stage is waited for by `ready`, which it comes to once accepted and open,
+`awaiting_confirmation`, once all work under it is closed, `completed`, `cancelled`,
+`deferred` and `triage`; a task by any state its workflow lets it come to. Any other state
+is refused as it is set, with what to wait for instead. A `silence` on an item is counted
+from the last act of a person or an agent on it, a commit included; what Valkama writes by
+itself, such as a claim it released, does not break it. A `quota` moment is the reset of the
+account the calling session works under, which `condition` names; where the store does not
+know that account, the watch is refused, and `at` takes the time.
+
+A fault of Valkama's own in reading one condition, or in carrying out what it brought, stops
+neither the write that met it nor any other watch. It stands in the watch's `checked`, with
+the `error_message` `broken` and when it is tried again, and `valkama doctor` counts such
+watches (`conditions-broken`); what came is kept and carried out later. After a day of the
+machine's work with six tries the watch ends: `unreadable` where the condition could not be
+read, or its own outcome with what was not done.
+What a watch's action writes fires no other watch in that write; one that waits for the
+state it brought fires at the sweep's next pass. A watch's end wakes the session that
+set it, where its client is still open, whatever else it hears of the item, outside the hourly limit of other sessions'
 wakes, and the item's other holders within that limit, unless `wakes` is `setter`.
 
 Refusals: `watch_impossible` (400) for a condition that cannot come or has come
-already, `watch_session_limit` (429) past 10 waiting for one session,
+already, `condition_unreadable` (400) for one of the world outside that could not be read
+as it was set, `watch_session_limit` (429) past 10 waiting for one session,
 `watch_item_limit` (429) past 20 on one item, `watch_needs_session` (403) for a call
 that proved no agent session, `watch_not_found` (404), `watch_not_yours` (403) for an
-agent cancelling another session's watch, and `signal_unexpected` (409) for a signal no
-waiting watch expects. `valkama signal <item> <name> [--note <text>]` sends a signal
-from the command line and exits 1 on a refusal.
+agent cancelling another session's watch, and `signal_unexpected` (409) for a signal that neither a
+waiting watch nor the put-off item expects. An early signal is not kept, so the watch comes
+first. The answer to a watch on a signal, and to a put-off until one, gives the command
+in `send`: `command`, one line that Git Bash and PowerShell both run as it is, by the full path
+of the installed launcher, and `argv` for a program, neither of which needs `PATH`. A path with
+a character a shell reads as its own is given by its short Windows name; on a drive that keeps
+none it is quoted, which PowerShell does not run, and `argv` is what is left.
+`valkama signal <item> <name> [--note <text>]`
+sends a signal from the command line and exits 1 on a refusal. Its answer is `signal`,
+`fired` (the watches) and `returned` (whether the put-off item came back, or its owner was
+asked).
+
+#### Whether a watch wakes its session
+
+`wake` on a waiting watch says whether its session can be woken: `{"will": true, "until": "…"}`,
+or `{"will": false, "reason": "…"}`. It is read from what the client hooks leave beside the store
+([the watcher](hook-contract.md#the-watcher)) and written nowhere, so it holds as of the read. A
+client closed later wakes nobody. The answer to the batch's `watch` adds `text`, the same in words
+for the agent, which names `defer` where nobody is woken or the watch may outlast `until`, and
+says to a subagent that its session's main conversation is the one woken. Beside `wake` that answer
+carries `gives_back`, `{"will": false, "text": "…"}`, when the item stands blocked or put off by
+somebody else's decision, so that [what the watch brings leaves it there](#outcomes-nobody-took-up).
+Where a person made that decision, neither text names `defer`: they tell the agent to ask. A
+move into a blocked state says the same in `warnings` when only watches of other sessions wait on
+the task.
+
+| `reason` | When |
+|---|---|
+| `notices_off` | `notify` is off |
+| `codex_off` | no executable is set for [Codex wakes](guides/client-hooks.md#idle-codex-notifications) |
+| `no_hooks` | the session left no trace of the hook that waits, or its client has none |
+| `one_turn` | the client prints one turn and exits |
+| `client_closed` | the session ended; on a card only |
+| `stopped` | the waiting process ended, at its `timeout` or with its client, and no turn has started another; on a card only |
+
+For Claude Code `until` counts from the `timeout` the hook is registered with, less the hour a
+watcher may already have waited when a turn ends. A Codex wait lasts as long as the watch does.
+
+#### Conditions of the world outside
+
+A watch's `on`, and the `on` of a put-off's [`when`](#putting-work-off), takes three kinds
+that Valkama itself reads over the network: `github`, `package` (npm and PyPI) and `http`, a public
+`https` page or its JSON. The [skill's table](../server/skill/valkama/references/watches.md#setting-a-watch)
+gives the fields of each form; a wrong call is answered with the same forms. `every_minutes`,
+5 to 1440, sets how often one is read.
+
+**As it is set** it is read once, before the write and outside any transaction, at most five
+conditions a call and ten seconds an address. One that has come already, or cannot be read,
+is refused and nothing is written; a page waited for by `url` alone may answer 404. The
+answer to an agent carries `untrusted_preview`, the start of a page's text, beside the
+condition, and never again after that. A waiting watch and `deferred.when` carry `checked`:
+
+| Field | What it says |
+| --- | --- |
+| `at`, `next_at` | when it was last read, and when it is read next |
+| `seen`, `seen_message` | what stood there, in words and by its key and values; `null` before the first read |
+| `error`, `error_message`, `error_since` | why the reads since that moment failed; `null` while they do not |
+| `off` | only on a [script](#scripts-as-conditions), and only as `true`: the owner switched the scripts of agents off, so it is not run |
+| `unrun_since` | only on a script whose run is more than 15 minutes of the machine's work overdue: when it last ran |
+
+**While it waits** one process of the store reads what is due, once a minute, on a thread of
+its own (`valkama-condition-checks`) in every process that runs the
+[planning sweep](#the-planning-sweep), under the lease `condition-checks`. The same address
+asked by several conditions is read once a pass. The outcome is written as a call of
+`valkama` under the tool `condition-check`, only while the row is the one that was read, so
+two checks at once bring one outcome.
+
+| What a read finds | What follows |
+| --- | --- |
+| it came | the watch fires, the put-off work comes back |
+| it never will, such as a pull request closed without a merge | the watch expires, the put-off work comes back, with that outcome |
+| no answer, a timeout, a 5xx, a 403, another shape | nothing: it is read again after 5 minutes, then twice as long each time up to an hour. After six failures in a row over 24 hours of the machine's work it ends as `unreadable` |
+| 401, 404 or 410 on two reads in a row | it ends as `unreadable`, `gone`; for a page waited for by `url` alone 404 and 410 mean not yet |
+| GitHub's limit on requests | it waits until the limit resets, which is no failure |
+
+The checks of a commit count as finished on two reads that found the same finished set, so
+a check added late is not missed. An expiry that passed while the machine was off waits for
+one check first.
+
+Requests are reads with the client name `valkama` and nothing about the machine or its
+owner. An address is resolved first and refused unless every address it has is public, on
+each redirect too, and the connection goes to the address that was checked. GitHub is read
+through `gh` where it is installed and signed in, and otherwise as anyone may read it;
+Valkama neither stores nor writes down its token.
 
 `POST /api/planning/work-item/watch/cancel` takes the browser's credential and
 `{"id": "MAIN-20", "watch_id": "…"}`, cancels that waiting watch whoever set it, and
 answers with the watch as it ended: `state: "cancelled"`, `ended_at`, `outcome` and
 `outcome_message`.
 
-#### Scripts of watches
+#### What a waiting watch means for its task
 
-A watch on `script` waits until a script exits 0. The server never runs one: the MCP server
-and the listener do not load the module that does, which an import contract in
-`pyproject.toml` holds. `valkama watch-runner`, a process of its own and one per store,
-passes every minute and runs what is due.
+A waiting watch is the task's own wait when the session that set it held the task, by its claim
+or by a step, as it set the watch or took it since, and nobody else took the task, moved it to
+another state or accepted it since the watch was set. A lease that ran out decides nothing. A
+watch of anybody else is that session's wait alone, and so is a watch for a state of the very
+item it stands on, which only work on the task brings. While a task waits for itself:
 
-The text of a script is its program's own path, with links and short names followed, the
-digest of the program's file, its arguments, its folder, and the content of every file in that
-folder and in the folder of each file an argument names, however the argument carries the path.
-Its SHA-256 is the `hash` the owner approves, and a row of `watch_scripts` keeps the text and
-the word on it:
+- `awaited` names what for, on the item, its card and every row;
+- `work` says that it waits (`watch`), so a live session that holds it does not lose it as
+  [idle](#who-works-on-a-task). The lease itself is no longer for it: the session's end or
+  silence releases the task;
+- once nobody holds it, the queue does not give it (`withheld`: `watch`) until the watch ends,
+  or until another watch of the same session on it ended and that session has not heard: what
+  came is then for whoever takes the task next. A wait for a `signal` stops keeping it a day
+  after the session that set it ended, or, for one that never said it ended, a day after its
+  [lease](#who-holds-a-claim-or-a-step) would have lapsed: the process that was to send the
+  signal may have gone with it, and nobody would know. A condition Valkama reads itself keeps
+  the task as long as it waits;
+- a claim by its number is let through, and its answer names each condition that still waits:
 
-- An interpreter Valkama knows is given a file of the project first. A program known to start
-  others or to read a project's settings is refused. About a program on neither list the
-  question says that Valkama cannot tell which files it runs, and about an interpreter that it
-  is known by the name of its file alone.
-- The question shows every file whole, from the stored text. A file that is no UTF-8 text, a
-  compiled one, and a text longer than a question holds are refused when the watch is set.
-  So is a file a program would read in another encoding than it is shown in: one whose first
-  two lines declare an encoding other than UTF-8, or for Ruby the line after any `#!` that
-  names it, and one with a character outside ASCII that is
-  for `tclsh` or `Rscript`, or, without a byte order mark, for Windows PowerShell. For whichever
-  program the watch names, that holds for `.tcl`, `.r`, `.bat`, `.cmd` and `.vbs`, and for
-  `.ps1`, `.psm1` and `.psd1`: the script may start the program that reads them.
-  A `__pycache__` is read as any other folder is. A run writes no compiled files there and
-  looks for them in an empty folder. `⟨...⟩` opens the rest of a line cut to the window's width.
-- An interpreter that may expand an argument against the files on the disk, as a shell or
-  Ruby built with Cygwin or MinGW does, is refused arguments with `*`, `?`, `~`, a quote or a
-  bracket. Python, Node.js and PowerShell are not.
-- An argument, a program or a folder named as a stream inside a file, `check.py:x`, is refused on
-  Windows. Streams of the files fixed are not looked for, and a script that opens one by its
-  name is not stopped: the owner reads the name in its text, and not the stream.
+```json
+{"left_waits": [{"watch_id": "…", "condition": "on the signal key-came",
+                 "expires_at": "2026-12-08T09:00:00Z"}]}
+```
 
-- Setting the watch puts a question to the owner, `script_asked`, that the server writes from
-  the text. Characters that do not print or that reorder a line stand by their codes, and so
-  do the typographic quotes of a PowerShell file, which PowerShell reads as plain ones.
-- Only an answer given in the browser approves. A run needs the approval's call in
-  `execution_events` to be the browser's, so neither an agent's answer, with `force` or
-  without, nor a state written by itself approves anything.
-- Each approval raises a Windows toast that names the script and how to take the approval back,
-  whatever the alert settings and the open pages: an agent that drives the owner's browser
-  answers with the same call as the owner.
-- One text starts at most once in five minutes, however many watches wait on it.
-- The text is read from the disk again at the answer, and again before and after each run.
-  Another hash does not run, and a run it is found after does not count, whatever the script
-  exited with: the watches wait on a question about the new text. Files that cannot be read
-  after a run make it an error, with `failure` `start`.
-- So a script that writes in its own folder asks the owner after every run and never brings its
-  watch. State and output belong in a folder no argument names.
-- `POST /api/planning/work-item/watch/revoke-script` takes the browser's credential and
-  `{"id": "MAIN-20", "watch_id": "…"}`, takes back the approval of that watch's script and
-  ends every watch on it. `script_not_approved` (409) says no approval stands.
-  `valkama watch-runner revoke HASH` does it from a terminal, by the hash or its first 12 signs.
+#### Outcomes nobody took up
 
-The boundary holds against what an agent asks Valkama to do. It does not hold against a process
-that already runs with the owner's rights, which can write the store. Not fixed are the
-libraries a program loads from elsewhere and the programs it starts.
+A session whose client was closed hears nothing, and work that comes back from being
+[put off](#putting-work-off) wakes nobody, so what either brought stays with the item.
+`wait_outcomes` lists both together, in the order of the history, since the item was last
+taken, by a `claimed` or `taken_over` of its history; a launch's claim, made before its agent
+runs, does not count. A goal or stage is never taken: a taking of work under it ends its list.
+Nothing more is stored for it. Each entry has:
 
-Nor is the time between the reading before a run and the program's own. A program reads its
-script as it starts and a module when it comes to load it, which can be late in the run: the
-author of a script draws the time out with a `sleep` before an `import`. An agent that may edit
-the script's folder can change a file in that time, though it may run nothing itself, and its
-text then runs once under the approval. The reading after the run meets another hash, counts no
-run and asks about it, but what the text did is done, and a file put back before the run ended
-is not noticed. Where that matters, keep the folder out of what agents may edit.
+- `event_id`: the history event that says it;
+- `source`: `watch`, `put_off` for a return, `question` for the owner's answer that put a blocked
+  task back in the queue, or `block` for a block nobody came back to;
+- `condition`: what was waited for, in words; for a return, what the move that put it off
+  said, `until 2026-12-01: the vendor answers by then`, absent where the history has none;
+- `state`: `fired` when the condition came, `expired` when the wait is over without it. A
+  cancelled watch brings nothing;
+- `at`, `outcome` in words, `outcome_message` with its [key and
+  values](#texts-the-service-composes), `null` for a key this build does not know, and `note`,
+  a process's untrusted text, when there is one.
 
-The item's record carries such a watch's `run`: `hash`, `state` (`asked`, `approved`, `refused`
-or `revoked`), `request_id`, `every_minutes`, `ran_at`, `result` (`code` and `failure`, or
-`null`), `untrusted_output`, `errors`, `runner_passed_at` and `runner_stopped`, which is `true`
-when an approved script waits and the runner has not passed for five minutes. A watch whose
-script broke stays in `watches` until its `expires_at`. `valkama doctor` reports the runner
-only while an approved script waits.
+A watch says `state` by its own row. A return has only its event and the row beside it
+(`work_item_return_outcomes`), so its state follows from the outcome's key: the keys that say
+the condition did not come are `ran_out`, `deleted`, `closed`, `cannot_come`, `unanswerable`,
+`not_waiting`, `unreadable`, `github_missed`, `script_broken`, `script_never`, `script_changed`,
+`script_gone`, `script_idle`, `item_closed`, `item_deleted`, `block_forgotten` and `circle`
+(`composed.NOT_COME`), and every other key says that it came. A close, a
+cancel or a delete of the item that put-off work waited for ends that wait as its condition
+does, `put_off_item`. An outcome added later that says a condition did not come is named in
+that set. A key the build does not know reads `expired`, with the event's own line. A return
+of a build before schema 37 has no such row, and its key and values are read from its line.
+
+The answer to an agent's claim of the item, or of a step of it while nobody holds the item,
+carries them once more:
+
+```json
+{"left_outcomes": {"blocked_before": "the vendor's key is late", "outcomes": [
+  {"source": "watch", "condition": "on the signal key-came", "state": "fired",
+   "outcome": "the signal key-came came", "at": "2026-12-01T09:00:00Z",
+   "untrusted_note": "in the vault"}]}}
+```
+
+A blocked task that nobody holds, by a claim or a step of a running agent, goes back to the
+first `ready` state its workflow reaches, its acceptance as it was, when a watch the block stands
+for has an outcome nobody saw. The block stands for a watch when the last move of the task, the
+one into the block, is of the session that set the watch, or that session held the task as it set
+the watch or took it since; and nobody else has moved or accepted the task since the watch was
+set. Taking it and letting it go decides nothing. A person's block stands for no watch, and neither does one made before a
+[merge](#merging-items-that-are-one-change) brought the watch. Any other watch leaves its outcome
+on the item and moves nothing. The sweep's step `outcomes` and `claim_ready_work_item` do it, whether the watch
+ended first or the holder went first, as a call of `valkama` under the tool `watch-outcome`;
+`blocked_before` then holds the reason it was blocked with. So does it on a question of the work
+that the owner answered or declined, under the tool `question-outcome`, when the session that
+asked has not heard; a question a watch asked has no such session. It does not matter who asked it
+or when: whether the block rests on it only its reason says, and whoever takes the task reads both.
+A block a person made goes back only on a question asked after it, since the owner then answered
+knowing of it. Somebody saw an outcome when, since the watch ended:
+
+- the session that set the watch made a call: a `planning_write` of its own conversation, or a
+  `turn_end` where its client reads a hook's answer there, which Codex does not, or where a
+  `prompt` came before it. A `prompt` alone counts while its turn may still go on, as
+  [live work](#the-live-work-frame) reads it. A turn that a usage limit or an error
+  of the service ends as it begins leaves its `prompt` alone, since Claude Code runs
+  `StopFailure` and not `Stop`; once its session is silent for 15 minutes, nobody saw the
+  outcome. With `wakes: all`, so did the session that held
+  the item as the watch ended. A subagent's call, `session_end` and what is recorded of a
+  transcript do not count;
+- somebody took the item or a step of it;
+- the item moved to another state, so it was blocked or put off knowing it.
+
+Work [put off](#putting-work-off) that nobody holds comes back on such an outcome too, by the same
+rule of whose watch it is: one a merge brought does not bring it back before its day. It goes
+where its day would take it, by the `then` it was put off with. Where that is the owner's to say,
+as after `ask`, it stays put off until its day, with the outcome on the card.
+
+A blocked task that nobody holds, with no open blocker, no waiting watch and no open question,
+goes back the same way once neither a person nor an agent did anything on it for 30 days, a
+commit included, as a `silence` is counted: the sweep's step `forgotten`, under the tool
+`block-forgotten`, at most 10 in a day. Its outcome asks whoever takes it whether the reason still
+holds. The owner is asked nothing. Blocked anew, it has 30 days again. A block a person made
+stays until somebody undoes it.
+
+A watch on a state of its own item puts nothing back. The end of a watch lets no hold go: a claim
+lapses by the [rules of leases](#who-holds-a-claim-or-a-step).
+
+#### Watches on the other sessions
+
+`{"on": "sessions"}` takes no field and holds when every other top-level session on this
+machine has finished. A session has finished when all of this holds at once:
+
+- its last turn is over, or stands waiting for a person;
+- it has no live subagent, no background command, monitor or background subagent, as the
+  usage reader keeps them of its transcript, and no call without a result;
+- nothing it waits for starts it again soon and by itself, as below;
+- nothing was heard of it for 10 minutes, or for 60 where it may go on with work the store
+  does not show: a client other than Claude Code, and a turn whose end no hook told.
+
+A session that ended needs the silence alone, and so does one known only by its writes to
+Planning. The session that set the watch, one that had no prompt and wrote nothing, and one last heard before the machine started do not count, and what started
+before then is not taken to run. An attempt Valkama runs counts as a session at work.
+
+A session whose turn is over may wait for something. Whether that is work depends on who
+brings it, which every kind of condition says of itself:
+
+| What brings it | Conditions | The session |
+| --- | --- | --- |
+| something outside or time, soon | `signal`, `script` unless the owner turned the scripts of agents off, the checks of a `github` `commit`, and a `moment`, a quota window's reset or the end of a `silence` at most 6 hours ahead | at work: it goes on by itself |
+| the other sessions or a person | `state`, `answer`, `sessions`; a question it asked and a comment of its with `awaits_reply`, while nobody answered | finished: with the rest finished only a person can bring it, and two sessions that wait for each other do not keep each other at work |
+| something outside or time, far off or at an unknown moment | a `moment` or a `silence` that ends further ahead, `github` `pr`, `issue` and `release`, `package`, `http` | finished |
+
+A session's watches are those it and its subagents set, and a watch that wakes `all` counts
+for whoever holds its item too. The outcome names the finished sessions that still wait, with
+what they wait for: a key of the conditions above under `condition`, or `owner`, `session` and
+`reply`, each with the `reference` it was asked on. What was just written for a session counts
+as work for 10 minutes, the time its client needs to wake it: the end of its watch, a question
+asked of it, an answer or a reply to its own, anything others wrote on an item it holds or on
+what blocks one, and what a person or Valkama wrote on a goal or stage over it or on what it
+follows. Past that nobody took it up, and it no longer counts. A watch of a session that ended
+wakes nobody.
+
+A transcript the reader has not read to its end leaves the condition unread, and so does a
+session that waits on a condition another build of Valkama wrote: the watch
+neither fires nor ends, and waits for the next pass. Agents in a cloud are not in the store,
+so the outcome's text says that they are not seen; nor is a client with no hooks and no calls
+to Valkama. A watch set when the others have finished
+already is refused as `watch_impossible`, and the refusal says what the outcome would. Only a
+watch takes this condition.
+
+#### Scripts as conditions
+
+An agent registers a script of its own with a command in its shell, and a condition names it by
+the id the command prints, on a watch or in a put-off's `when`: `{"on": "script", "check": "k7f3"}`.
+Nobody is asked. Whoever can give that command already starts programs with the owner's rights;
+a client without a shell gains none, because no MCP tool and no HTTP address registers a script,
+and a call that sends anything of one is `invalid_request` (400). An import contract in
+`pyproject.toml` keeps the modules that register and run scripts out of every process that serves.
+
+`valkama check add [--every MINUTES] [--timeout SECONDS] -- PROGRAM [ARGUMENT]...` runs the script
+once, in the folder it is given in, and registers it only when it answers "not yet". The exit code is
+the answer: 0, it came; 10, not yet; 20, it never will. Any other code, an error Python did not
+catch (1) among them, a script that cannot start and one stopped by its time say nothing of the
+condition. The command exits 0 with the id, or 1 with nothing written and the reason on stderr:
+a script that has its answer already, one that gives none, one that changed its own code, more
+than 200 files or 16 MB of code in its folder, the owner's switch, a store that cannot be written, as from a
+client's sandbox, and an installation that has no way to start the runner, which is Windows' alone.
+The same command with the same files keeps its id.
+
+**What a script is held to.** The row in `registered_checks` keeps the command and the digest of
+the script and of every file of code in its folder and the folders inside. The script is the first file of
+code the command names, or the first file an interpreter is given; `python -m` stands for the folder it runs in, and
+a command that names no script, such as `gh pr checks`, has no file fixed with it. Code is told by its extension.
+Data is never held: a log named in an argument or the script's own state beside it may change. The
+command prints what it fixed. `__pycache__` and `.git` are passed over, and a linked folder is held by where it leads. The files
+are read before every run and after it. A difference ends every wait on the script with
+`script_changed` and the script does not run; what a run answered while they changed is dropped.
+Packages, modules of other folders, programs it starts and files it opens by itself are not
+watched.
+
+The program is held by its name, not by its content, so it outlives its own update. A bare name that the
+account's PATH leads to the same program is kept as a name and found anew before each run. Any other program is
+kept by its path, such as `python` of a project's environment. The versioned folder of a program from Microsoft Store is
+never kept: such a program is registered by the name of its app execution alias, or refused where it has none.
+
+**A run** starts as a list of arguments with no shell and no window, with the variables Windows gives
+every process of the account and that account's PATH, and with no token. It ends with every
+process it started after `--timeout` seconds (1 to 120, 60 by default), or once nothing waits for it. The end of
+its output, 4096 characters, is the outcome's untrusted note.
+
+**Who runs it.** `valkama watch-runner` is the one process that does, held to one per store by a
+lease. The thread that reads [the world outside](#conditions-of-the-world-outside) starts it, apart from its client, while
+a condition waits for a script and the runner has not passed for five minutes. It looks once a minute, runs each script
+that is due once for all who wait on it and at most once in five minutes, and settles the answer by the
+table above, as a call of `valkama` under the tool `script-check`. It ends by itself once nothing waits or the scripts are off, and when
+the launcher names another release it starts that one's runner in its place. Nothing starts it at login:
+after one the first client or window of Valkama does. A watch whose expiry passed while the machine was off waits up to 30 minutes of its work for the run it is owed.
+
+**The owner's switch**, `agent_scripts` of the [participation setting](#writes-that-wait-for-the-owner), stops every script
+at once, one that runs included. Setting a condition on one is then `watch_impossible`, a waiting one carries
+`checked.off`, and put-off work comes back by its `until`.
+
+A registered script no condition has named for 30 days is deleted by the
+[planning sweep](#the-planning-sweep).
+
+A build at schema 36, which no release carried, ran a script once the owner had approved its
+text. Schema 37 took that approval away with everything that served it. A watch such a build set
+on a script stays in the record and the history with its command. One still waiting runs nothing
+and ends when its time runs out. One whose script broke (`script_broken`) stays in `watches` until its
+`expires_at`.
 
 ### Subscriptions
 
@@ -4721,7 +5068,7 @@ records its summary and moves its state. It takes `id`, `author`, `expected_revi
 | `summary` | `{done, next, why?, friction?, list?, mentions?}` | `/summary` |
 | `triage_seen` | `true` or `false`; not with `transition`, `defer` or `move_out` | only here, see [The triage stack](#the-triage-stack) |
 | `transition` | `{state, reason?, force?, acceptance?, to_check?, cancels?}` | `/transition` |
-| `defer` | `{until, reason, force?}`; not with `transition`, `move_out` or `convert` | `/defer`, see [Putting work off](#putting-work-off) |
+| `defer` | `{until, reason, then?, when?, force?}`, or on an item put off already any one of `until`, `reason`, `then` and `when`; not with `transition`, `move_out` or `convert` | `/defer`, see [Putting work off](#putting-work-off) |
 | `move_out` | `{reason, force?}`; not with `transition`, `defer` or `convert` | `/move-out`, see [Moving work out of a goal or stage](#moving-work-out-of-a-goal-or-stage) |
 | `start` | `{when, words}`: `when` is `word` or `now`; on an accepted open goal or stage only | only here, see [A goal that waits for the owner's word](#a-goal-that-waits-for-the-owners-word) |
 
@@ -5012,7 +5359,15 @@ What moves to the survivor:
   did not block before, and one into it can make it wait.
 - the [projects](#the-projects-an-item-changes), a project more than one of them
   names keeping the strongest source: `named`, then `commits`, then `migrated`.
-  `moved.projects` counts the merged item's projects.
+  `moved.projects` counts the merged item's projects;
+- the waits. The [watches](#watches) waiting on the merged item wait on the survivor;
+  `moved.watches` counts them, absent when there are none. A watch for a state of the merged item, or for silence on it,
+  waits for the same of the survivor, and comes with the merge where the survivor stands there
+  already. One the survivor would hold for a state of its own ends with the merged item
+  instead, and its session hears. A condition put-off work waited for beside its `until`, such as
+  a signal, goes to a survivor that is put off as well and has none of its own; where it cannot, a
+  warning names it, since nothing waits for it any more. What the merged item's waits
+  [brought unseen](#outcomes-nobody-took-up) shows on the survivor until somebody takes it.
 
 Each merged item is then linked `duplicates` to the survivor, gets a summary
 naming it ("Merged into MAIN-12, which now holds its 2 steps, 1 comment, 0 refs,
@@ -5047,7 +5402,7 @@ and `warnings` and `overridden` when there are any:
 {"reference": "MAIN-12", "revision": 9, "merged": [
   {"reference": "MAIN-13", "work_item_id": "…", "state": "cancelled",
    "moved": {"steps": 2, "comments": 1, "refs": 0, "commits": 3, "links": 1,
-             "projects": 0}}],
+             "projects": 0, "watches": 1}}],
  "warnings": ["MAIN-13 stays under MAIN-4; MAIN-12 keeps its own parent"]}
 ```
 
@@ -5390,6 +5745,7 @@ these that holds:
 | --- | --- |
 | `question` | the owner's answer to an open question on it |
 | `blocked` | the open tasks its `waits_for` names |
+| `watch` | a condition a session that holds it [set a watch for](#what-a-waiting-watch-means-for-its-task); `awaited` names it |
 | `unmerged` | the merge of its commits that the main branch lacks; `commits`, present only here, counts them |
 | `merged` | its close: every commit is on the main branch, beside those that change nothing |
 | `not_started` | its holder, which took it and shows no sign of work since |
@@ -5421,8 +5777,8 @@ hold on a task that waits as `merged`, `not_started` or `idle` once 24 hours pas
 the last sign of work or the last taking. They are hours in which a Valkama server was
 seen running on this machine, so one that was off or asleep returns nothing for that time,
 and a store with no such record returns nothing at all. The day starts again when a wait
-ends: a question on the task is settled or lapses, a blocker closes or its link goes, the
-task moves, its commits are first seen on the main branch, or another item is merged into
+ends: a question on the task is settled or lapses, a blocker closes or its link goes, a watch
+on it ends, the task moves, its commits are first seen on the main branch, or another item is merged into
 it. The release is written as any expiry, with
 the reason `claim-idle`, and the holder hears of it at its next tool call. It leaves alone
 
@@ -5627,10 +5983,13 @@ A pass runs its steps in order, each in a transaction of its own:
 | `waiting` | leaves [words waiting](#words-that-wait-for-a-session) on a goal or stage that a session stopped working on while its claim, step or subscription still stands -- it ended, or went quiet past the lease -- once no live session works there; the words are what a person did there after that session's last call, and they wait under a call of `valkama` with the tool `waiting-recovery` |
 | `subscriptions` | removes every [subscription](#subscriptions) and mute whose session lapsed |
 | `returns` | brings back [work put off](#putting-work-off) whose day or time passed, or whose item closed by a path that did not bring it back, one call of `valkama` under the tool `deferral-return` per item |
-| `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose condition can no longer come, or whose time ran out, one call of `valkama` under the tool `watch` per watch |
-| `scripts` | asks the owner again about a [script](#scripts-of-watches) a waiting watch waits on whose question closed without an answer, under the tool `watch-script` |
+| `circles` | breaks each circle of [work that waits for itself](#work-that-waits-for-itself), one call of `valkama` under the tool `watch`, `deferral-return` or `wait-circle` per circle |
+| `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose state or answer came by a write that did not fire them, whose condition can no longer come, or whose time ran out, and ends those left on a closed item, one call of `valkama` under the tool `watch` per watch |
+| `outcomes` | gives back a blocked or put-off task nobody holds when the watch it waited for ended, or the owner answered the question it waited for, and [nobody saw the outcome](#outcomes-nobody-took-up), one call of `valkama` under the tool `watch-outcome` or `question-outcome` per task |
+| `forgotten` | puts a task an agent blocked, nobody holds and nobody wrote on for 30 days [back in the queue](#outcomes-nobody-took-up) for its reason to be checked, at most 10 a day, one call of `valkama` under the tool `block-forgotten` per task |
 | `commits` | takes the commit records no client hook took within an hour, each decided by its session, and deletes those that change nothing, as the [hook contract](hook-contract.md#taking-the-records) describes; a record it applied is deleted at the next pass |
 | `confirmations` | asks the owner to confirm a goal or stage that awaits confirmation with no live session working there, or unconfirmed a day after its wait began, once in a period of waiting, under the tool `confirmation-question`; and records the wait, with its event, of one a write left unrecorded (see [Completing a goal or stage](#completing-a-goal-or-stage)) |
+| `scripts` | deletes a [registered script](#scripts-as-conditions) no condition has named for 30 days, and notes once a day those one names |
 
 Every step keeps the same contract:
 
@@ -5647,7 +6006,9 @@ A step asks first, without the write lock, whether it has anything to do, and
 one that has nothing takes no lock. A store another writer holds is given up
 after a quarter of a second, and the step waits for the next pass. A step that
 fails is rolled back and said once on the process's stderr -- again only after
-a pass it got through -- and the steps after it still run. The start-up pass
+a pass it got through -- and the steps after it still run. So does the rest of a step that
+settles items one by one, `leases`, `returns`, `watches` and `outcomes`: what failed on one
+item is undone alone and said the same way. The start-up pass
 says on stderr how many items it released a hold on, and which steps it left
 for the next pass.
 
@@ -6049,7 +6410,9 @@ says `state`, the key of the triage state, and `released`. It is refused with
 under no goal or stage or a closed one (`[move_out]`), for one whose workflow
 reaches no `triage` state (`[move_out]`), and for one another session holds:
 `MAIN-12 is held by …; pass force to move it out anyway`. `force` carries the
-last through and records `overridden` with `claim`.
+last through and records `overridden` with `claim`. An agent moves nothing out, here or by
+`parent`, from under a goal or stage that [waits for the owner's word to
+start](#a-goal-that-waits-for-the-owners-word): `[start_on_word]`, 409, `force` or not.
 
 **Moving under another goal or stage** is the edit `update {parent}`. The goal
 or stage it left records `child_left` with the detail `MAIN-12: moved under
@@ -6129,7 +6492,7 @@ becomes one with convert {to: task}, and goal or stage follows from the parent`.
 ### Putting work off
 
 Work that is to wait is put off by the `defer` group of `apply_work_item_changes`
-or `POST /api/planning/work-item/defer` with `{id, until, reason, force?,
+or `POST /api/planning/work-item/defer` with `{id, until, reason, then?, when?, force?,
 expected_revision?, author?}`. A `transition` into a `deferred` state is refused,
 naming `defer`. `until` is one of:
 
@@ -6140,17 +6503,38 @@ naming `defer`. `until` is one of:
 - a count and a day or time joined by `or`, in either order, whichever comes first:
   `2026-12-01 or 3 comments`;
 - the reference or `work_item_id` of the open item whose close it waits on: not
-  the item itself, and not a goal or stage it stands under, which closes only
-  once nothing under it is open. A count goes with no item.
+  the item itself, and not one that [waits for it](#work-that-waits-for-itself), such as a
+  goal or stage it stands under. A count goes with no item.
 
 `reason`, at most 400 characters, says why the work waits; the owner reads it when
-it comes back. In one write the item moves to the first `deferred` state its
+it comes back. `then` says what is done once the condition comes: `work`, which is what
+leaving it out means, sends the work back by itself, and `ask` asks the owner first. An
+agent sends `ask` only when what the work waits for is itself the owner's word ("when
+the owner asks for it again"); work the owner put off until something goes back when
+that comes, since its coming carries their decision out. In one write the item moves to the first `deferred` state its
 workflow reaches, with the `transitioned` detail `deferred: until 2026-12-01:
-<reason>` (`until 3 comments: …`, `until 2026-12-01 or 3 comments: …`); its basis goes and its claims and step claims end (`released`), as on
-every move there. An item put off already stays where it is and takes the new
-condition. The answer adds `deferred`, and `applied.defer` of a batch says `state`,
+<reason>` (`until 3 comments: …`, `until 2026-12-01 or 3 comments: …`); its claims and step
+claims end (`released`), as on every move there, and it shows no `acceptance` while it
+waits: the basis and its date are kept with the condition, through another put-off too,
+and given back as it returns.
+
+`when` names a condition that brings the work back before the day in `until`, which it needs
+beside it (a day or time, with a count too): `{"on": "github", …}`, `package`, `http`
+([conditions of the world outside](#conditions-of-the-world-outside)) or `signal`. Another
+kind is refused with what to use instead: `for state, name the item in until, which waits for
+its close`. A condition that will never come, or can no longer be read, brings the work back
+too, with that outcome. No limit of a session counts them.
+
+An item put off already stays where it is, and only what the call names changes: `then`
+alone, `reason` alone, `when` alone, which replaces the condition, or a new `until`, which
+starts a count of new comments anew and, sent without `when`, takes the condition away, as a
+warning of the answer says. What
+the owner chose for `then`, in the form, by an option or by an answer that put the work
+off, an agent's call does not change: `[deferral] the owner chose what is done once
+MAIN-12 comes back: only they change then; send until or reason without it`. The answer adds `deferred`, and `applied.defer` of a batch says `state`,
 `deferred` and `released`. It is refused with `invalid_request`, nothing written,
-without `until` or `reason`, for an `until` that is no day, time, count of 1 to 999
+without `until` or `reason` on an item not put off yet, with none of the three on one
+that is, for a `then` that is neither word, for an `until` that is no day, time, count of 1 to 999
 comments, one count and one day or time, or open item it may wait on, for a count
 joined with an item, or a moment already past, and for a closed item
 (`[deferral]`); and for one another session holds: `MAIN-12 is
@@ -6164,29 +6548,58 @@ The full record and the card of an item put off carry `deferred`:
 | `until`, `until_comments`, `until_item` | the moment it comes back, the count of new comments it waits for, or both, whichever comes first; or the reference of the item it waits on alone. What it does not wait on is `null` |
 | `reason`, `since`, `by` | why, when and who put it off: `by` is `{author, session_id}` of that call; the card leaves these to the history |
 | `reached_at` | when its condition came while the owner is asked whether to take it up; otherwise `null` |
+| `when` | the condition beside its `until`, or `null`: `on`, `condition` in words and `condition_message`, `since`, and `checked`, `null` for a signal |
+| `then` | what was chosen: `work` or `ask`; `null` on work put off before schema 37 |
+| `comes_back` | what will happen once the condition comes, as the tree and the owner's settings stand now: `ready`, `question` (the owner is asked) or `triage` |
+
+The full record of open work that is not put off carries `if_put_off`, `question` or `triage`,
+where a put-off with `then` `work` would end anywhere but back to work; the form says so before
+the write.
 
 **Coming back.** The work comes back when its day or time passes, read by the
 sweep's `returns` step and by `claim_ready_work_item` for its space before it reads
-the queue; in the write of the comment that reaches its count, as that write ends,
+the queue; in the write that settles the check of its `when`, or of the signal it waits for;
+in the write of the comment that reaches its count, as that write ends,
 and at the sweep's next pass for a comment the store holds by another path; and in
 the write that completes, cancels or deletes the item it waits on. A count and a moment come back
 on whichever came first: a moment that passed before the comment that reaches the
 count, though no pass read it yet, came first. An item merged away passes the wait
-to the item it merged into. It comes back
-to the first `triage` state its workflow reaches, with the `transitioned` detail
-`triage: returned, date 2026-12-01` and a `returned` event whose detail is `date
-2026-12-01`, `comments 3`, `completed MAIN-12`, `cancelled MAIN-12` or `deleted
-MAIN-12`. While that move is its newest, its record carries `returned`: `because`
-(`date`, `comments`, `completed`, `cancelled` or `deleted`), the `item`, `null` for
-a date or a count, and `at`. A
-close or a delete that brought work back answers with `brought_back`, the
-references it brought back; `returned` is only ever the record above.
+to the item it merged into.
 
-Under goals and stages all accepted and open, or when its workflow reaches no
-`triage` state, the item stays put off with `reached_at` set, and Valkama asks the
-owner a question of purpose `return`: `MAIN-12 was put off until 2026-12-01; that
+Where it goes, the first line that holds decides, and `comes_back` says it beforehand:
+
+| The work | Where it goes |
+| --- | --- |
+| put off before schema 37 (`then` `null`) | under goals and stages all accepted and open, the owner is asked; else `triage` |
+| `then` `ask` | the owner is asked |
+| `then` `work`, accepted as it was put off | the first `ready` state its workflow reaches, or open again for a goal or stage, on the basis and the date it had |
+| `then` `work`, not accepted then, but under goals and stages all accepted and open now | the same, on the basis `inherited`, where `task_in_goal` is `agent`; the owner is asked where it is `human` |
+| `then` `work`, never accepted | `triage`, and a goal with no parent is asked about there where `proposed_goal` is `human` |
+
+Where its workflow reaches no such state, the owner is asked. The return is Valkama's own
+call and no word of the owner's: it answers no question they are asked, a goal that waited
+for [their word to start](#a-goal-that-waits-for-the-owners-word) waits for it again, and
+the work in `triage` under a goal is taken on only as
+[acceptance](#the-work-model) says. The move
+has the `transitioned` detail `ready: returned, date 2026-12-01` or `triage: returned,
+date 2026-12-01`, or the `opened` detail `returned, date 2026-12-01`, and beside it a `returned` event whose detail is `date
+2026-12-01`, `comments 3`, `completed MAIN-12`, `cancelled MAIN-12`, `deleted
+MAIN-12`, or `condition ` and what came of its `when`, with `; note (untrusted text): …`
+where a note came with it. The store keeps that event's key and values (`work_item_return_outcomes`), in
+the form of a [composed text](#texts-the-service-composes): `put_off_date` with `until`,
+`put_off_comments` with `comments`, `put_off_item` with `reference` and `how`
+(`completed`, `cancelled` or `deleted`), or `circle` with `circle`, the items that [waited for
+each other](#work-that-waits-for-itself) in order, and for a `when` the key and values of
+[a watch's outcome](#texts-the-service-composes), with the note. Wherever the item went, its
+record says what it came back with in [`wait_outcomes`](#outcomes-nobody-took-up). A
+close or a delete that brought work back answers with `brought_back`, the
+references it brought back.
+
+Where the owner is asked, the item stays put off with `reached_at` set, and Valkama asks them
+a question of purpose `return`: `MAIN-12 was put off until 2026-12-01; that
 has come. Do it, put it off again, or drop it.` (`until 3 new comments` for a
-count). It is asked once: the item waited on closing again, or being deleted, or
+count; `MAIN-12 was put off, and its wait is over: …` for its `when`, whose outcome is kept
+and comes with the work once they answer). It is asked once: the item waited on closing again, or being deleted, or
 more comments, asks nothing more. A delete of that item, before
 or after its close, leaves `until` at the moment the condition came and
 `until_item` `null`. Its one required choice, `answer`,
@@ -6195,26 +6608,68 @@ takes `do`, `later` with the text `until`, or `drop` with the optional text
 [when to start](#a-goal-that-waits-for-the-owners-word). As with
 [review](#review-asks-the-owner), only a
 person answers it, and the answer is carried out in the same write: `do` moves the
-item to its first `ready` state (`carried_out: ready`), `later` puts it off until
-the new condition (`deferred`), whose count of new comments starts with the answer, `drop` cancels it with a summary saying the owner
+item to its first `ready` state (`carried_out: ready`), past a workflow that has no such move, recorded as `overridden`; `later` puts it off until
+the new condition (`deferred`), when it asks again (`then` `ask`, as after `later` to any
+question whether to do the work), whose count of new comments starts with the answer, `drop` cancels it with a summary saying the owner
 dropped it (`cancelled`). While the question is open an agent's claim of the item,
 and its move anywhere but a cancelled state, is refused with
 `acceptance_question`, which `force` does not carry.
 
+The same question is asked before the condition comes, by the
+`put_off_taken_up` text, when an agent moves a task that nobody accepted from `deferred`
+into accepted work under accepted goals and `task_in_goal` is `human`. What comes meanwhile
+asks nothing more.
+
+An agent may take work put off with `then` `ask` before its condition comes, by its number. The answer to that claim, of the item or a step, says whose
+word was awaited: `"ask_owner_first": {"reason": "when the owner asks for it again", "since":
+"2026-12-01T09:00:00Z"}`. A move of such work into accepted work says the same in `warnings`.
+
 A claim, or any move out of `deferred`, a cancel included, ends the condition and
-withdraws its question; moving the item under another parent keeps them. A comment
+withdraws its question; moving the item under another parent keeps them, and so does a launch
+that failed. A part split off waits for the same condition; a merge keeps the survivor's. The
+move under another parent is held to what a move of the work not put off is: an agent's move
+of a task under accepted goals asks the owner where `task_in_goal` is `human`, and accepted work does not go under a goal
+nobody accepted. A fired watch set to move the item to `triage` leaves it where it stands
+while the question is open. A comment
 that reaches the count, or finds the day passed, in the same `apply_work_item_changes`
 as a claim, a `transition` or a new `defer` brings nothing back and asks nothing: the
 write ends with the item where its own move put it, and that move ended or replaced
-the condition. Merged into an item that is not put off, the item's question ends withdrawn in the merge
+the condition. A person who sends `then` `work` on work they are asked about withdraws the
+question, and the work goes back at the sweep's next pass. Merged into an item that is not put off, the item's question ends withdrawn in the merge
 and moves to the survivor closed, since its answer `do` would move the survivor
-from wherever it stands; a survivor put off takes the question still waiting. A read
+from wherever it stands. A survivor put off takes the question still waiting, one for both
+where it is asked already, and stays put off until the answer, whatever its own condition
+does. It asks first (`then` `ask`) where the merged item was to, and what the owner chose
+there stays their choice. A read
 writes nothing: a condition that came stands until a write brings the work back.
 
 **A goal or stage put off** keeps the work under it with whoever holds it, and the
 queue gives none of it (`ancestor_deferred`) until it comes back. The sessions
 working under it hear that it was put off and that it came back, once each; an
 agent's write wakes none of them, a person's wakes them all.
+
+### Work that waits for itself
+
+An item waits for another that it is put off until or that blocks it, and work under a goal or
+stage waits with it, unless somebody works on it already; a goal or stage closes once nothing
+under it is open. A write that would lead these waits back to where they started is refused
+with `[wait_circle]` (400), which names the items on the way and why each waits: a put-off, an
+option of a question that puts work off or links it, a `blocks` link, a new parent, a
+conversion and a merge.
+
+A task waits as well for the state that a [watch](#watches) of its own waits for: one of the
+session that holds it or let it go, since the queue does not give such a task. A watch that
+would close a circle is refused in the same way as it is set, such as one for the close of a
+task that this one blocks, or of the goal it stands under. A watch of any other session holds
+nothing and closes none. Other writes are not refused for a circle through a watch.
+
+A circle that arose otherwise, as when a closed item is reopened, a task somebody worked on is
+handed back, or a link or a move closed one through a watch, is broken by the
+[sweep](#the-planning-sweep). It ends the watch of the circle first, as expired with the outcome
+`circle` and none of its action, which wakes its session. In a circle with no watch it brings back the work put off last, with the outcome `circle`, to `ready` or `triage` as its
+condition would have, and to `triage` where the owner was to be asked, whom it asks nothing.
+Where only links make the circle, it takes off the newest and says so in a comment on the
+item that was blocked.
 
 ### Review asks the owner
 
@@ -6746,7 +7201,7 @@ no script or command can be attached:
 | `transition` | `state`, `reason?` | moves the item to a state that is not terminal, deferred or review, and not the one it stands in |
 | `close` | `summary` (`{done, next, why?, friction?}`), `state?` | closes the item with its summary, in `completed` unless `state` names another terminal state |
 | `tick` | `step` | ticks an open step of the item, named by its `item_id` or a prefix of it |
-| `defer` | `until`, `reason` | puts the item off, as the defer of `apply_work_item_changes` does |
+| `defer` | `until`, `reason`, `then?` | puts the item off, as the defer of `apply_work_item_changes` does; `then` is the owner's choice once they choose the option, and left out it keeps what was chosen on work put off already |
 | `link`, `unlink` | `other`, `kind` | adds a link the item lacks, or removes one it has |
 
 Every action may name the item it acts on in `item`, an item of the same space;

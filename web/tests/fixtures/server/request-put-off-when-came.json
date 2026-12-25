@@ -1,0 +1,100 @@
+{
+  "interface_version": "valkama-planning-requests",
+  "target": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-77",
+    "writable": true
+  },
+  "request": {
+    "request_id": "00000000-0000-4000-8000-000000000142",
+    "work_item_id": "00000000-0000-4000-8000-000000000143",
+    "reference": "MAIN-77",
+    "title": "Card whose release came",
+    "kind": "question",
+    "prompt": "MAIN-77 was put off, and its wait is over: made-up 27.0.0 is on npm: https://www.npmjs.com/package/made-up/v/27.0.0. Do it, put it off again, or drop it.",
+    "prompt_message": {
+      "key": "put_off_when_came",
+      "values": {
+        "note": null,
+        "outcome": {
+          "key": "published",
+          "values": {
+            "did": null,
+            "name": "made-up",
+            "registry": "npm",
+            "url": "https://www.npmjs.com/package/made-up/v/27.0.0",
+            "version": "27.0.0"
+          }
+        },
+        "reference": "MAIN-77"
+      }
+    },
+    "fields": [
+      {
+        "id": "answer",
+        "label": "Answer",
+        "options": [
+          {
+            "id": "do",
+            "label": "Do it"
+          },
+          {
+            "id": "later",
+            "label": "Put it off again"
+          },
+          {
+            "id": "drop",
+            "label": "Drop it"
+          }
+        ],
+        "required": true,
+        "type": "choice"
+      },
+      {
+        "id": "until",
+        "label": "Until: a day YYYY-MM-DD, a count such as 3 comments, both as 2026-12-01 or 3 comments, or the item it waits on",
+        "options": [],
+        "required": true,
+        "type": "text",
+        "under": {
+          "field": "answer",
+          "option": "later"
+        }
+      },
+      {
+        "id": "cancels",
+        "label": "The list token, for a goal or stage with open work under it",
+        "options": [],
+        "required": false,
+        "type": "text",
+        "under": {
+          "field": "answer",
+          "option": "drop"
+        }
+      }
+    ],
+    "answers": null,
+    "own": null,
+    "field_notes": null,
+    "note": null,
+    "answer_version": 0,
+    "status": "pending",
+    "author": "valkama",
+    "answered_by": "",
+    "execution_id": null,
+    "session_id": null,
+    "addressee": null,
+    "expires_at": null,
+    "created_at": "2026-01-02T03:04:05.000000Z",
+    "resolved_at": null,
+    "revision": 0,
+    "expired_reason": null,
+    "comment_id": null,
+    "purpose": "return",
+    "by_person": null,
+    "history": []
+  }
+}

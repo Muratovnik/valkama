@@ -420,6 +420,8 @@ def _carry_out(
             reference,
             until=group.until,
             reason=f"{who}: later: {group.why}",
+            # The owner put the choice itself off, so it comes back to them.
+            then=deferral.ASK if decided is None else deferral.WORK,
             author=author,
             decided=decided,
         )
@@ -595,7 +597,9 @@ def _answer(
         return
     if answer == request_model.RETURN_LATER:
         until = answers.get(request_model.RETURN_UNTIL) or action.params.get("until")
-        service.defer_work_item(conn, reference, until=until, reason=OWNER_LATER, author=author)
+        service.defer_work_item(
+            conn, reference, until=until, reason=OWNER_LATER, then=deferral.ASK, author=author
+        )
         return
     why = note[: model.SUMMARY_LIMIT] or None
     cancelled = _state(conn, goal, "cancelled")

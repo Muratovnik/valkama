@@ -75,8 +75,8 @@ splitting one or a part off it, or handing items to other agents.
    Name `estimate_minutes` in the claim of a task or a step: agent minutes from now until it
    closes or is ticked, subagents included, not human hours. If an answer says `estimate_due`,
    name it in your first write; name a [new one](references/tools.md#estimates) when it was far off.
-   `started.left_with_summary` means it already had a closing summary: read it and
-   check what is left before doing the work again.
+   `started.left_with_summary`: it has a closing summary, so read it and check what is left.
+   `ask_owner_first`: it was put off until the owner says to do it, so ask them before you start.
    Read each `project_roots` directory's instructions before editing. Coordinate `file_overlaps`
    with their holders. A goal or stage is never claimed: claim a task under it.
 
@@ -96,9 +96,9 @@ Hold as many tasks as you hand out; name each first in its subagent's packet and
 [`work`](references/tools.md#who-works-on-a-task) says who works on a task and what it
 `waits` for; `merged`, `not_started` or `idle` for a day, it goes back to the queue.
 `lapsed_claim` names whose claim lapsed, why and when; `unmerged_work` and a claim's
-`previous_claim`, the commits left off the main branch: start from their branches.
+`previous_claim`, the commits left off the main branch: start from their branches. `left_outcomes` is what the task's [watches and being put off](references/watches.md#when-the-session-has-gone) brought since it was last taken, told once; `left_waits` is what [it still waits for](references/watches.md#what-it-does-for-your-task).
 `release: true` gives an item back and returns it from the active state to a
-ready one, unless a checklist step of it is still claimed; a blocked one stays.
+ready one, unless a checklist step of it is still claimed; a blocked one stays, until the watch or the owner's answer it waits for comes unseen, or 30 days pass.
 With no ready state to return to, the release is refused: move the item first.
 A transition to any state but an active or blocked one releases it: no release.
 
@@ -306,7 +306,7 @@ says, and only with news for the work there.
 a yes or no — ask it with `addressees`, as [the tool reference](references/tools.md#asking-another-session)
 says. To talk a question over with another session and settle it together, follow [the discussion protocol](references/discussion.md).
 
-**Waiting for something.** To be woken once when an item reaches a state, a question is answered, a day comes or a process signals, set a `watch`: see [watches](references/watches.md).
+**Waiting for something.** To be woken once when an item reaches a state, a question is answered, a day comes, a process signals, or something outside ends (checks of a commit, a pull request, a release, a package version, a page, or whatever [a script of your own](references/watches.md#waiting-for-a-script-of-your-own) can tell), set a `watch`: see [watches](references/watches.md). It wakes only a session whose client is open, its main conversation and never a subagent, and `applied.watch.wake` says until when, or why nobody is woken; the outcome stays on the item for whoever takes it next. A task that is completed is [not a merged branch](references/watches.md#a-closed-task-is-not-a-merged-branch). For a signal, set the watch before you start the process, which runs the command in `applied.watch.send`. When the wait may outlast that time or your session, `defer` the item with that condition in `when` and the latest day in `until`: it comes back to work by itself. A blocked item does not.
 
 **Links.** The batch's `links` take `kind`:
 

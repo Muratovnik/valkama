@@ -5,9 +5,10 @@
  * and says the rest in English, stays in the record for the search; it is shown only for an event
  * whose watch is gone, or one that ended before the store kept its outcome's key.
  */
+import { watchActionWord } from '@/shared/api/watchModel.ts'
 import type { WatchEvent } from '@/shared/api/watchModel.ts'
-import { watchConditionText } from '@/shared/lib/composedText.ts'
 import type { MomentWords, Say, StateWords } from '@/shared/lib/composedText.ts'
+import { watchConditionText } from '@/shared/lib/watchConditionText.ts'
 import { watchOutcomeText } from '@/shared/lib/watchOutcomeText.ts'
 
 interface WatchRecord {
@@ -28,7 +29,9 @@ export function watchEventWords(
     const condition = watchConditionText(watch.condition, say, state, moment)
     return say('history.watch.set', {
       condition,
-      action: say(`history.watch.action.${watch.action}`),
+      action: say(`history.watch.action.${watchActionWord(watch.action)}`, {
+        action: watch.action,
+      }),
     })
   }
   if (watch.outcome === null) return event.detail

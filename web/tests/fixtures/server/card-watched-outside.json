@@ -1,0 +1,857 @@
+{
+  "interface_version": "valkama-planning-work-item",
+  "scope": {
+    "kind": "space",
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    }
+  },
+  "work_item_ref": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-74"
+  },
+  "state": {
+    "interface_version": "valkama-ui-state",
+    "status": "ready",
+    "payload": {
+      "work_item": {
+        "work_item_id": "00000000-0000-4000-8000-000000000127",
+        "planning_space_id": "00000000-0000-4000-8000-000000000002",
+        "reference": "MAIN-74",
+        "number": 74,
+        "title": "Card that watches the world",
+        "kind": "task",
+        "priority": "medium",
+        "state": {
+          "state_id": "00000000-0000-4000-8000-000000000003",
+          "key": "triage",
+          "name": "Triage",
+          "category": "triage",
+          "is_terminal": false
+        },
+        "open": true,
+        "container_state": null,
+        "acceptance": null,
+        "triage_stack": {
+          "seen_at": null,
+          "seen_by": null
+        },
+        "started_at": null,
+        "waits_for": [],
+        "claim_ref": "",
+        "claim_state": null,
+        "parent_id": null,
+        "labels": [],
+        "projects": [],
+        "source": "",
+        "checklist": [],
+        "revision": 0,
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-01-02T03:04:05Z",
+        "closed_at": null,
+        "last_claim_ref": null,
+        "withheld": [
+          "not_ready"
+        ],
+        "workable": false,
+        "lapsed_claim": null,
+        "claim": null,
+        "description": "",
+        "summary": null,
+        "summary_comment_id": null,
+        "links": [],
+        "refs": [],
+        "commits": [],
+        "comments": [],
+        "events": [
+          {
+            "action": "created",
+            "detail": "triage",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": "mcp",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000128 when the checks of octo/hello@0123456 finish: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "github_commit",
+                "values": {
+                  "repository": "octo/hello",
+                  "commit": "0123456789abcdef0123456789abcdef01234567"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "checks",
+                "values": {
+                  "commit": "0123456789abcdef0123456789abcdef01234567",
+                  "did": null,
+                  "failed": [
+                    "types"
+                  ],
+                  "failures": 1,
+                  "repository": "octo/hello",
+                  "result": "failed",
+                  "total": 2,
+                  "url": "https://github.com/octo/hello/commit/0123456789abcdef0123456789abcdef01234567"
+                }
+              },
+              "note": "types"
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000130 when the checks of octo/hello@7654321 finish: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "github_commit",
+                "values": {
+                  "repository": "octo/hello",
+                  "commit": "76543210fedcba9876543210fedcba9876543210"
+                }
+              },
+              "action": "wake",
+              "outcome": null,
+              "note": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000131 when the pull request octo/hello#7 is merged: to_triage",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "github_thread",
+                "values": {
+                  "target": "octo/hello#7",
+                  "what": "pr",
+                  "awaits": "merged"
+                }
+              },
+              "action": "to_triage",
+              "outcome": {
+                "key": "github_missed",
+                "values": {
+                  "awaits": "merged",
+                  "did": {
+                    "key": "in_triage",
+                    "values": {}
+                  },
+                  "how": "closed",
+                  "target": "octo/hello#7",
+                  "url": "https://github.com/octo/hello/pull/7"
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000132 when the issue octo/hello#8 gets an answer: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "github_thread",
+                "values": {
+                  "target": "octo/hello#8",
+                  "what": "issue",
+                  "awaits": "answered"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "github_answered",
+                "values": {
+                  "by": "ann",
+                  "did": null,
+                  "target": "octo/hello#8",
+                  "url": "https://github.com/octo/hello/issues/8"
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000133 when octo/hello releases something newer than v1.0.0: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "github_release",
+                "values": {
+                  "repository": "octo/hello",
+                  "tag": "v1.0.0"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "released",
+                "values": {
+                  "did": null,
+                  "repository": "octo/hello",
+                  "tag": "v1.1.0",
+                  "url": "https://github.com/octo/hello/releases/tag/v1.1.0"
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000134 when npm has made-up newer than 26.18.0: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "package",
+                "values": {
+                  "registry": "npm",
+                  "name": "made-up",
+                  "version": "26.18.0",
+                  "newer": true
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "published",
+                "values": {
+                  "did": null,
+                  "name": "made-up",
+                  "registry": "npm",
+                  "url": "https://www.npmjs.com/package/made-up/v/27.0.0",
+                  "version": "27.0.0"
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000135 when /state of https://example.com/item is «ready»: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "page",
+                "values": {
+                  "url": "https://example.com/item",
+                  "test": "equals",
+                  "field": "/state",
+                  "value": "ready"
+                }
+              },
+              "action": "wake",
+              "outcome": null,
+              "note": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000136 when https://example.com/item/page contains «In stock»: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "page",
+                "values": {
+                  "url": "https://example.com/item/page",
+                  "test": "contains",
+                  "field": null,
+                  "value": "In stock"
+                }
+              },
+              "action": "wake",
+              "outcome": null,
+              "note": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000137 when https://example.com/item/gone contains «In stock»: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "page",
+                "values": {
+                  "url": "https://example.com/item/gone",
+                  "test": "contains",
+                  "field": null,
+                  "value": "In stock"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "unreadable",
+                "values": {
+                  "error": {
+                    "key": "status",
+                    "values": {
+                      "status": 410
+                    }
+                  },
+                  "gone": true,
+                  "since": "2026-01-02T03:04:05Z"
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_expired",
+            "detail": "00000000-0000-4000-8000-000000000131 octo/hello#7 was closed without being merged: https://github.com/octo/hello/pull/7; it stood in triage already",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "github_thread",
+                "values": {
+                  "target": "octo/hello#7",
+                  "what": "pr",
+                  "awaits": "merged"
+                }
+              },
+              "action": "to_triage",
+              "outcome": {
+                "key": "github_missed",
+                "values": {
+                  "awaits": "merged",
+                  "did": {
+                    "key": "in_triage",
+                    "values": {}
+                  },
+                  "how": "closed",
+                  "target": "octo/hello#7",
+                  "url": "https://github.com/octo/hello/pull/7"
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_fired",
+            "detail": "00000000-0000-4000-8000-000000000132 octo/hello#8 got an answer: https://github.com/octo/hello/issues/8",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "github_thread",
+                "values": {
+                  "target": "octo/hello#8",
+                  "what": "issue",
+                  "awaits": "answered"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "github_answered",
+                "values": {
+                  "by": "ann",
+                  "did": null,
+                  "target": "octo/hello#8",
+                  "url": "https://github.com/octo/hello/issues/8"
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_fired",
+            "detail": "00000000-0000-4000-8000-000000000133 octo/hello released v1.1.0: https://github.com/octo/hello/releases/tag/v1.1.0",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "github_release",
+                "values": {
+                  "repository": "octo/hello",
+                  "tag": "v1.0.0"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "released",
+                "values": {
+                  "did": null,
+                  "repository": "octo/hello",
+                  "tag": "v1.1.0",
+                  "url": "https://github.com/octo/hello/releases/tag/v1.1.0"
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_fired",
+            "detail": "00000000-0000-4000-8000-000000000128 the checks of octo/hello@0123456 finished, 1 of 2 failed: https://github.com/octo/hello/commit/0123456789abcdef0123456789abcdef01234567; note (untrusted text): types",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "github_commit",
+                "values": {
+                  "repository": "octo/hello",
+                  "commit": "0123456789abcdef0123456789abcdef01234567"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "checks",
+                "values": {
+                  "commit": "0123456789abcdef0123456789abcdef01234567",
+                  "did": null,
+                  "failed": [
+                    "types"
+                  ],
+                  "failures": 1,
+                  "repository": "octo/hello",
+                  "result": "failed",
+                  "total": 2,
+                  "url": "https://github.com/octo/hello/commit/0123456789abcdef0123456789abcdef01234567"
+                }
+              },
+              "note": "types"
+            }
+          },
+          {
+            "action": "watch_expired",
+            "detail": "00000000-0000-4000-8000-000000000137 it can no longer be read: it answered 410",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "page",
+                "values": {
+                  "url": "https://example.com/item/gone",
+                  "test": "contains",
+                  "field": null,
+                  "value": "In stock"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "unreadable",
+                "values": {
+                  "error": {
+                    "key": "status",
+                    "values": {
+                      "status": 410
+                    }
+                  },
+                  "gone": true,
+                  "since": "2026-01-02T03:04:05Z"
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_fired",
+            "detail": "00000000-0000-4000-8000-000000000134 made-up 27.0.0 is on npm: https://www.npmjs.com/package/made-up/v/27.0.0",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "package",
+                "values": {
+                  "registry": "npm",
+                  "name": "made-up",
+                  "version": "26.18.0",
+                  "newer": true
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "published",
+                "values": {
+                  "did": null,
+                  "name": "made-up",
+                  "registry": "npm",
+                  "url": "https://www.npmjs.com/package/made-up/v/27.0.0",
+                  "version": "27.0.0"
+                }
+              },
+              "note": null
+            }
+          }
+        ],
+        "mentions": [],
+        "mentions_total": 0,
+        "subscribers": [],
+        "if_put_off": "triage",
+        "watches": [
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000130",
+            "on": "github",
+            "condition": "when the checks of octo/hello@7654321 finish",
+            "condition_message": {
+              "key": "github_commit",
+              "values": {
+                "repository": "octo/hello",
+                "commit": "76543210fedcba9876543210fedcba9876543210"
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "waiting",
+            "wake": {
+              "will": false,
+              "reason": "no_hooks"
+            },
+            "checked": {
+              "at": "2026-01-02T03:04:05Z",
+              "next_at": "2026-01-02T03:04:05Z",
+              "seen": "1 of 2 checks finished",
+              "seen_message": {
+                "key": "checks",
+                "values": {
+                  "done": 1,
+                  "total": 2
+                }
+              },
+              "error": null,
+              "error_message": null,
+              "error_since": null
+            }
+          },
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000135",
+            "on": "http",
+            "condition": "when /state of https://example.com/item is «ready»",
+            "condition_message": {
+              "key": "page",
+              "values": {
+                "url": "https://example.com/item",
+                "test": "equals",
+                "field": "/state",
+                "value": "ready"
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "waiting",
+            "wake": {
+              "will": false,
+              "reason": "no_hooks"
+            },
+            "checked": {
+              "at": "2026-01-02T03:04:05Z",
+              "next_at": "2026-01-02T03:04:05Z",
+              "seen": "building",
+              "seen_message": {
+                "key": "value",
+                "values": {
+                  "value": "building"
+                }
+              },
+              "error": null,
+              "error_message": null,
+              "error_since": null
+            }
+          },
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000136",
+            "on": "http",
+            "condition": "when https://example.com/item/page contains «In stock»",
+            "condition_message": {
+              "key": "page",
+              "values": {
+                "url": "https://example.com/item/page",
+                "test": "contains",
+                "field": null,
+                "value": "In stock"
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "waiting",
+            "wake": {
+              "will": false,
+              "reason": "no_hooks"
+            },
+            "checked": {
+              "at": "2026-01-02T03:04:05Z",
+              "next_at": "2026-01-02T03:04:05Z",
+              "seen": "the page answers: Shop",
+              "seen_message": {
+                "key": "page",
+                "values": {
+                  "title": "Shop"
+                }
+              },
+              "error": "site.example is not a public address",
+              "error_message": {
+                "key": "private",
+                "values": {
+                  "host": "site.example"
+                }
+              },
+              "error_since": "2026-01-02T03:04:05Z"
+            }
+          }
+        ],
+        "wait_outcomes": [
+          {
+            "event_id": 404,
+            "source": "watch",
+            "condition": "when the pull request octo/hello#7 is merged",
+            "state": "expired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "octo/hello#7 was closed without being merged: https://github.com/octo/hello/pull/7; it stood in triage already",
+            "outcome_message": {
+              "key": "github_missed",
+              "values": {
+                "awaits": "merged",
+                "did": {
+                  "key": "in_triage",
+                  "values": {}
+                },
+                "how": "closed",
+                "target": "octo/hello#7",
+                "url": "https://github.com/octo/hello/pull/7"
+              }
+            }
+          },
+          {
+            "event_id": 405,
+            "source": "watch",
+            "condition": "when the issue octo/hello#8 gets an answer",
+            "state": "fired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "octo/hello#8 got an answer: https://github.com/octo/hello/issues/8",
+            "outcome_message": {
+              "key": "github_answered",
+              "values": {
+                "by": "ann",
+                "did": null,
+                "target": "octo/hello#8",
+                "url": "https://github.com/octo/hello/issues/8"
+              }
+            }
+          },
+          {
+            "event_id": 406,
+            "source": "watch",
+            "condition": "when octo/hello releases something newer than v1.0.0",
+            "state": "fired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "octo/hello released v1.1.0: https://github.com/octo/hello/releases/tag/v1.1.0",
+            "outcome_message": {
+              "key": "released",
+              "values": {
+                "did": null,
+                "repository": "octo/hello",
+                "tag": "v1.1.0",
+                "url": "https://github.com/octo/hello/releases/tag/v1.1.0"
+              }
+            }
+          },
+          {
+            "event_id": 407,
+            "source": "watch",
+            "condition": "when the checks of octo/hello@0123456 finish",
+            "state": "fired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "the checks of octo/hello@0123456 finished, 1 of 2 failed: https://github.com/octo/hello/commit/0123456789abcdef0123456789abcdef01234567",
+            "outcome_message": {
+              "key": "checks",
+              "values": {
+                "commit": "0123456789abcdef0123456789abcdef01234567",
+                "did": null,
+                "failed": [
+                  "types"
+                ],
+                "failures": 1,
+                "repository": "octo/hello",
+                "result": "failed",
+                "total": 2,
+                "url": "https://github.com/octo/hello/commit/0123456789abcdef0123456789abcdef01234567"
+              }
+            },
+            "note": "types"
+          },
+          {
+            "event_id": 408,
+            "source": "watch",
+            "condition": "when https://example.com/item/gone contains «In stock»",
+            "state": "expired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "it can no longer be read: it answered 410",
+            "outcome_message": {
+              "key": "unreadable",
+              "values": {
+                "error": {
+                  "key": "status",
+                  "values": {
+                    "status": 410
+                  }
+                },
+                "gone": true,
+                "since": "2026-01-02T03:04:05Z"
+              }
+            }
+          },
+          {
+            "event_id": 409,
+            "source": "watch",
+            "condition": "when npm has made-up newer than 26.18.0",
+            "state": "fired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "made-up 27.0.0 is on npm: https://www.npmjs.com/package/made-up/v/27.0.0",
+            "outcome_message": {
+              "key": "published",
+              "values": {
+                "did": null,
+                "name": "made-up",
+                "registry": "npm",
+                "url": "https://www.npmjs.com/package/made-up/v/27.0.0",
+                "version": "27.0.0"
+              }
+            }
+          }
+        ],
+        "agents": [],
+        "last_claim_executor": {
+          "session": null,
+          "agent": null,
+          "opened_in": "",
+          "opened_host": "",
+          "family": "",
+          "state": "none"
+        },
+        "timing": {
+          "state_since": "2026-01-02T03:04:05Z",
+          "last_activity_at": "2026-01-02T03:04:05Z"
+        },
+        "parent": null,
+        "parent_kind": null
+      }
+    }
+  }
+}

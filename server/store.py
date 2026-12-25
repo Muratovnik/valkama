@@ -50,6 +50,7 @@ from .executions import store as execution_store
 from .ops import configuration
 from .planning import (
     check_receipts,
+    conditions_migration,
     description_versions,
     discussion_history,
     item_projects_map,
@@ -400,11 +401,17 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # 36 keeps the estimates agents name as they take work (`planning.named_estimates`), with their
 # event and the setting that requires them, gives the read of closed items two indexes of the
 # history (`planning.store.CLOSING_INDEXES`), lets a quota sample say it was read from a
-# Codex rollout, and lets a watch wait on a script the owner approved
-# (`planning.store.WATCH_SCRIPTS`), with the runner's last pass. The counts of Analytics take a
+# Codex rollout, and lets a watch wait on a script the owner approved,
+# with the runner's last pass. The counts of Analytics take a
 # kind by what its name looks like, no longer by a list of them (`analytics.store`). No earlier
 # row changes: a sample kept as `import` stays so.
-STORE_SCHEMA_VERSION = 36
+# 37 keeps a condition by its kind's name and parameters as JSON, on a watch and on work put
+# off alike, with how its last check went (`planning.conditions`), so that a new kind is a
+# change of the code alone. A put-off gains room for a condition, for what is done once it
+# comes and for the acceptance its item had, which the step reads from the history. The owner's
+# approval of scripts is gone with its tables; registered checks have one of their own, and so
+# have the outcomes of returns. `planning.conditions_migration` is the step.
+STORE_SCHEMA_VERSION = 37
 
 
 class StoreTooNewError(RuntimeError):
@@ -484,8 +491,11 @@ PREVIEW_3_2_SCHEMA_VERSION = 33
 RELEASE_3_2_SCHEMA_VERSION = 34
 #: The schema that keeps thread decisions in the history alone, as builds after 3.2.0 left it.
 THREADS_RETIRED_SCHEMA_VERSION = 35
-#: What the stores at 34 and 35 did not have yet.
-_BEFORE_ESTIMATES = frozenset({named_estimates.TABLE, *planning_store.WATCH_SCRIPT_TABLES})
+#: The schema whose watches wait on scripts the owner approved, before conditions by name.
+SCRIPTS_APPROVED_SCHEMA_VERSION = 36
+#: What a store at 36 did not have yet, and what those at 34 and 35 did not.
+_BEFORE_CONDITIONS = frozenset(planning_store.CONDITION_TABLES) - {"watch_runner"}
+_BEFORE_ESTIMATES = _BEFORE_CONDITIONS | {named_estimates.TABLE, "watch_runner"}
 
 
 class ReleaseMigrationRequiredError(RuntimeError):
@@ -505,7 +515,7 @@ class ReleaseMigrationRequiredError(RuntimeError):
 
 
 class Release32MigrationRequiredError(RuntimeError):
-    """A store at schema 30, 33, 34 or 35 awaiting the explicit 3.2 migration."""
+    """A store at schema 30, 33, 34, 35 or 36 awaiting the explicit 3.2 migration."""
 
     def __init__(self, stored: int) -> None:
         super().__init__(
@@ -840,11 +850,22 @@ def refuse_another_generation(
             raise sqlite3.OperationalError(
                 f"this store does not have the schema-35 declaration ({issue})"
             )
+    if stored_version == SCRIPTS_APPROVED_SCHEMA_VERSION:
+        issue = store_shape.problem(conn, lacks=_BEFORE_CONDITIONS)
+        if issue is None and not all(
+            planning_store.has_table(conn, name) for name in conditions_migration.APPROVAL_TABLES
+        ):
+            issue = "missing the scripts of watches"
+        if issue:
+            raise sqlite3.OperationalError(
+                f"this store does not have the schema-36 declaration ({issue})"
+            )
     if stored_version in (
         RELEASE_3_1_SCHEMA_VERSION,
         PREVIEW_3_2_SCHEMA_VERSION,
         RELEASE_3_2_SCHEMA_VERSION,
         THREADS_RETIRED_SCHEMA_VERSION,
+        SCRIPTS_APPROVED_SCHEMA_VERSION,
     ):
         _require_primary(conn)
         raise Release32MigrationRequiredError(stored_version)
@@ -1226,13 +1247,14 @@ _GENERATIONS_3_2 = {
     PREVIEW_3_2_SCHEMA_VERSION: "3.2 preview",
     RELEASE_3_2_SCHEMA_VERSION: "3.2",
     THREADS_RETIRED_SCHEMA_VERSION: "3.2 at schema 35",
+    SCRIPTS_APPROVED_SCHEMA_VERSION: "3.2 at schema 36",
 }
 
 
 def store_generation(path: str) -> str:
     """`current` for a store of this build, `2.9` for one Valkama 2.9 left, `3.0` for one
     Valkama 3.0 left, `3.1` for one Valkama 3.1 left, `3.2 preview` for schema 33, `3.2` for schema 34
-    and `3.2 at schema 35` for a later build's.
+    and `3.2 at schema 35` or `3.2 at schema 36` for a later build's.
 
     Any other store is refused as `refuse_another_generation` refuses it, and a file
     that holds no table as a store older than 2.9 would be: none of them is one a
@@ -1721,32 +1743,6 @@ def _add_closing_indexes(conn: sqlite3.Connection, context: store_steps.Context)
         conn.execute(statement)
 
 
-def _watch_scripts_missing(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
-    del context
-    return planning_store.watch_scripts_missing(conn)
-
-
-def _add_watch_scripts(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
-    del context
-    return planning_store.add_watch_scripts(conn)
-
-
-def _watch_scripts_present(conn: sqlite3.Connection, context: store_steps.Context) -> None:
-    del context
-    if planning_store.watch_scripts_missing(conn):
-        raise store_steps.UnmetError("the store lacks the scripts of watches")
-
-
-#: Schema 36's scripts watches wait on, with the owner's word on each: their tables, empty,
-#: and the watches' table built again to take the condition.
-WATCH_SCRIPTS = store_steps.Step(
-    "watch-scripts",
-    "the scripts watches wait on and the owner's word on each",
-    _add_watch_scripts,
-    _watch_scripts_missing,
-    _watch_scripts_present,
-)
-
 #: Schema 36's indexes for the read of every closed item.
 CLOSING_INDEXES = store_steps.Step(
     "closing-indexes",
@@ -1793,7 +1789,7 @@ LINE_3_2_STEPS = (
     named_estimates.STEP,
     CLOSING_INDEXES,
     QUOTA_SOURCES,
-    WATCH_SCRIPTS,
+    conditions_migration.STEP,
 )
 
 
@@ -1869,9 +1865,15 @@ def _count_rows(conn: sqlite3.Connection, context: store_steps.Context) -> Mappi
 
 
 def _holds_rows_kept(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
-    """`rows-kept`: every table holds the rows it held, and a table the store gained none."""
+    """`rows-kept`: every table holds the rows it held, and a table the store gained none. A
+    table a step dropped, carrying over what stays of it, holds none to compare."""
 
-    before: dict[str, int] = context.memo.get("rows_before", {})
+    dropped = context.memo.get("tables_dropped", ())
+    before = {
+        table: rows
+        for table, rows in context.memo.get("rows_before", {}).items()
+        if table not in dropped
+    }
     after = work_model_migration.row_counts(conn)
     found = [
         f"{table} holds {after.get(table)} rows, not {rows}"
@@ -1962,7 +1964,7 @@ RELEASE_3_2_LABEL = "pre3.2"
 
 
 def migrate_release_3_2(path: str | None = None, *, clear: Clear | None = None) -> dict[str, Any]:
-    """Carry a store at schema 30, 33, 34 or 35 to this build once and report the run.
+    """Carry a store at schema 30, 33, 34, 35 or 36 to this build once and report the run.
 
     The only way such a store reaches this build: `connect()` refuses it with
     `Release32MigrationRequiredError`, which names this. A store of this build is left alone

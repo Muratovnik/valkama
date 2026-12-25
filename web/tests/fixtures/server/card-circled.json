@@ -1,0 +1,186 @@
+{
+  "interface_version": "valkama-planning-work-item",
+  "scope": {
+    "kind": "space",
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    }
+  },
+  "work_item_ref": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-80"
+  },
+  "state": {
+    "interface_version": "valkama-ui-state",
+    "status": "ready",
+    "payload": {
+      "work_item": {
+        "work_item_id": "00000000-0000-4000-8000-000000000148",
+        "planning_space_id": "00000000-0000-4000-8000-000000000002",
+        "reference": "MAIN-80",
+        "number": 80,
+        "title": "Circled card",
+        "kind": "task",
+        "priority": "medium",
+        "state": {
+          "state_id": "00000000-0000-4000-8000-000000000003",
+          "key": "triage",
+          "name": "Triage",
+          "category": "triage",
+          "is_terminal": false
+        },
+        "open": true,
+        "container_state": null,
+        "acceptance": null,
+        "triage_stack": {
+          "seen_at": null,
+          "seen_by": null
+        },
+        "started_at": null,
+        "waits_for": [],
+        "claim_ref": "",
+        "claim_state": null,
+        "parent_id": null,
+        "labels": [],
+        "projects": [],
+        "source": "",
+        "checklist": [],
+        "revision": 2,
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-01-02T03:04:05Z",
+        "closed_at": null,
+        "last_claim_ref": null,
+        "withheld": [
+          "not_ready"
+        ],
+        "workable": false,
+        "lapsed_claim": null,
+        "claim": null,
+        "description": "",
+        "summary": null,
+        "summary_comment_id": null,
+        "links": [
+          {
+            "kind": "blocks",
+            "direction": "outgoing",
+            "work_item_id": "00000000-0000-4000-8000-000000000149",
+            "reference": "MAIN-81",
+            "title": "Its other card",
+            "state_name": "Triage",
+            "state_category": "triage",
+            "is_terminal": false,
+            "state_unavailable": null,
+            "container_state": null
+          }
+        ],
+        "refs": [],
+        "commits": [],
+        "comments": [],
+        "events": [
+          {
+            "action": "created",
+            "detail": "triage",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": "mcp",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "linked",
+            "detail": "blocks MAIN-81",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": null,
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "transitioned",
+            "detail": "deferred: until MAIN-81: After it",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": null,
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "transitioned",
+            "detail": "triage: returned, it waited for itself: MAIN-80 is put off until MAIN-81 closes; MAIN-81 is blocked by MAIN-80",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "returned",
+            "detail": "condition it waited for itself: MAIN-80 is put off until MAIN-81 closes; MAIN-81 is blocked by MAIN-80",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            }
+          }
+        ],
+        "mentions": [],
+        "mentions_total": 0,
+        "subscribers": [],
+        "if_put_off": "triage",
+        "wait_outcomes": [
+          {
+            "event_id": 421,
+            "source": "put_off",
+            "condition": "until MAIN-81: After it",
+            "state": "expired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "condition it waited for itself: MAIN-80 is put off until MAIN-81 closes; MAIN-81 is blocked by MAIN-80",
+            "outcome_message": {
+              "key": "circle",
+              "values": {
+                "circle": [
+                  "MAIN-80",
+                  "MAIN-81"
+                ]
+              }
+            }
+          }
+        ],
+        "agents": [],
+        "last_claim_executor": {
+          "session": null,
+          "agent": null,
+          "opened_in": "",
+          "opened_host": "",
+          "family": "",
+          "state": "none"
+        },
+        "timing": {
+          "state_since": "2026-01-02T03:04:05Z",
+          "last_activity_at": "2026-01-02T03:04:05Z"
+        },
+        "parent": null,
+        "parent_kind": null
+      }
+    }
+  }
+}

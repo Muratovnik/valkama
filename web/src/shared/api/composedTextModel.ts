@@ -10,6 +10,7 @@
  * Strict like every planning contract: a key or a value nobody declared is refused, so the two
  * lists grow with the server's in the same release.
  */
+import { message, outcomeActSchema } from '@/shared/api/composedMessage.ts'
 import {
   boundedList,
   boundedText,
@@ -18,6 +19,7 @@ import {
   WORK_ITEM_REFERENCE,
   z,
 } from '@/shared/api/contract.ts'
+import { OUTSIDE_CONDITIONS, OUTSIDE_OUTCOMES } from '@/shared/api/outsideConditionModel.ts'
 import { ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 
 const reference = boundedText(WORK_ITEM_REFERENCE, 20)
@@ -29,14 +31,12 @@ const step = written(1000)
 const until = written(64)
 /** A count of new comments put-off work waits for. */
 const comments = positiveInt().max(999)
+/** What is done once put-off work comes back; a text composed before that was chosen has none. */
+const then = z.enum(['work', 'ask']).optional()
 /** A session, named as a holder is. */
 const session = written(512)
 /** A child of a goal or stage that closed without being done, or left it, with its reason. */
 const listed = boundedList(strictObject({ reference, reason: written(512).nullable() }), 1000)
-
-/** One key with its values; the outer object is a plain `z.object` so the union can tell keys apart. */
-const message = <K extends string, V extends z.ZodRawShape>(key: K, values: V) =>
-  z.object({ key: z.literal(key), values: strictObject(values) }).strict()
 
 const confirmation = {
   reference,
@@ -54,10 +54,10 @@ const question = boundedText(UUID, 36)
 /**
  * The condition a watch waits for, by the condition's own name: a card coming to a state (`null`
  * once that card was deleted), a question answered, a card or a question standing days with nothing
- * new, a moment or a quota window's reset, a signal, and a script, shown shortened, run every so
- * many minutes until it exits 0.
+ * new, a moment or a quota window's reset, a signal, the other sessions' end, a script an
+ * agent registered, shown shortened, what Valkama reads over the network (`outsideConditionModel.ts`), and `unknown`, a
+ * condition this server does not know, by its name.
  */
-const every = positiveInt().max(1440)
 export const watchConditionSchema = z.discriminatedUnion('key', [
   message('state', { reference: reference.nullable(), state: written(64) }),
   message('answer', { question }),
@@ -68,31 +68,39 @@ export const watchConditionSchema = z.discriminatedUnion('key', [
   }),
   message('moment', { at: boundedText(ISO, 96), quota: z.boolean() }),
   message('signal', { signal: z.string().regex(/^[a-z0-9-]{1,40}$/u) }),
-  message('script', { command: written(200), every }),
+  message('sessions', {}),
+  message('script', { command: written(200), every: positiveInt().max(1440) }),
+  ...OUTSIDE_CONDITIONS,
+  message('unknown', { kind: written(64) }),
 ])
 
 /**
- * What a fired watch's action did: the owner asked, the card back to triage, or why it stayed
- * where it stood, a refusal as the service wrote it.
+ * What a session that ended its turn waits for: the condition of a watch it set, the owner's or
+ * another session's answer to a question it asked on a card, or a reply to its comment there.
  */
-export const outcomeActSchema = z.discriminatedUnion('key', [
-  message('asked', {}),
-  message('to_triage', {}),
-  message('in_triage', {}),
-  message('closed', {}),
-  message('no_triage', {}),
-  message('refused', { refusal: written(4000) }),
+export const sessionWaitSchema = z.discriminatedUnion('key', [
+  message('condition', { condition: watchConditionSchema }),
+  message('owner', { reference }),
+  message('session', { reference }),
+  message('reply', { reference }),
 ])
 
 /** What a fired watch's action did, or null for one that only wakes. */
 const did = outcomeActSchema.nullable()
+/** The same on a wait that ended without its condition, which says nothing when nothing was done. */
+const after = did.optional()
 const days = positiveInt().max(30)
 const signal = z.string().regex(/^[a-z0-9-]{1,40}$/u)
 const at = boundedText(ISO, 96)
 
 /**
  * How a watch ended: fired by what came, with what its action did; expired because its time ran
- * out or its condition can no longer come; or cancelled, by the owner or the session that set it.
+ * out or its condition can no longer come or be read, with what its action did too, when it did
+ * something; or cancelled, by the owner or the session that set it, or with its item's close.
+ * Beside those, what put-off work came back with, which the service keeps in the same form: the
+ * day or time, the count of new comments, or what became of the card it waited on; and why a
+ * blocked task is back in the queue with no watch: the owner's answer, or the days nobody came
+ * back to it.
  */
 export const watchOutcomeSchema = z.discriminatedUnion('key', [
   message('came', { reference, state: written(64), did }),
@@ -100,21 +108,58 @@ export const watchOutcomeSchema = z.discriminatedUnion('key', [
   message('silent', { question: question.nullable(), days, did }),
   message('moment', { at, quota: z.boolean(), did }),
   message('signal', { signal, did }),
+  message('sessions', {
+    count: positiveInt(true),
+    finished: boundedList(session, 10),
+    waiting: positiveInt(true),
+    asking: boundedList(session, 10),
+    expecting: positiveInt(true),
+    expected: boundedList(
+      strictObject({
+        session,
+        on: boundedList(sessionWaitSchema, 3),
+        more: positiveInt(true),
+      }),
+      10,
+    ),
+    did,
+  }),
   message('script', { did }),
-  message('ran_out', {}),
-  message('deleted', {}),
-  message('closed', { reference, closed: written(64), state: written(64) }),
-  message('unanswerable', { status: z.enum(['declined', 'expired', 'deleted']) }),
-  message('not_waiting', {}),
+  message('ran_out', { did: after }),
+  message('deleted', { did: after }),
+  message('closed', { reference, closed: written(64), state: written(64), did: after }),
+  message('cannot_come', { reference, state: written(64), goal: z.boolean(), did: after }),
+  message('unanswerable', { status: z.enum(['declined', 'expired', 'deleted']), did: after }),
+  message('not_waiting', { did: after }),
   message('script_broken', {
     failure: z.enum(['exit', 'timeout', 'start']),
     code: z.number().int().nullable(),
     errors: positiveInt().max(3),
+    did: after,
   }),
-  message('script_refused', {}),
-  message('script_revoked', {}),
+  message('script_never', { did: after }),
+  message('script_changed', { files: boundedList(written(400), 5), did: after }),
+  message('script_gone', { did: after }),
+  message('script_idle', { since: written(64), off: z.boolean(), did: after }),
+  ...OUTSIDE_OUTCOMES,
   message('cancelled', { by: z.enum(['owner', 'session']) }),
+  message('item_closed', {}),
+  message('item_deleted', { reference }),
+  message('owner_answered', { question, status: z.enum(['answered', 'declined']) }),
+  message('block_forgotten', { days }),
+  message('put_off_date', { until }),
+  message('put_off_comments', { comments }),
+  message('put_off_item', { reference, how: z.enum(['completed', 'cancelled', 'deleted']) }),
+  message('circle', { circle: boundedList(reference, 8) }),
 ])
+
+/** What an agent puts off, until when and why. */
+const putOff = {
+  reference,
+  until: until.nullable(),
+  comments: comments.nullable(),
+  reason: written(400),
+}
 
 /** The prompt of a question the service asked. */
 export const promptMessageSchema = z.discriminatedUnion('key', [
@@ -123,14 +168,20 @@ export const promptMessageSchema = z.discriminatedUnion('key', [
   message('task_moved_to', { reference, goal: reference, state: written(64), title }),
   message('goal_proposed', { reference, title }),
   message('goal_came_back', { reference, title }),
-  message('put_off_asked', {
-    reference,
+  message('put_off_asked', { ...putOff, kind: z.enum(['goal', 'stage']), title, then }),
+  message('put_off_when_asked', {
+    ...putOff,
     kind: z.enum(['goal', 'stage']),
     title,
-    until: until.nullable(),
-    comments: comments.nullable(),
-    reason: written(400),
+    then,
+    when: watchConditionSchema,
   }),
+  message('put_off_when_came', {
+    reference,
+    outcome: watchOutcomeSchema,
+    note: written(4000).nullable(),
+  }),
+  message('put_off_taken_up', { reference, title }),
   message('put_off_came', {
     reference,
     until: until.nullable(),
@@ -160,18 +211,10 @@ export const promptMessageSchema = z.discriminatedUnion('key', [
   }),
   message('group_asked', { count: positiveInt(), title }),
   message('watch_fired', { reference, condition: watchConditionSchema }),
-  message('script_asked', {
+  message('watch_ended', {
     reference,
-    every,
-    timeout: positiveInt().max(120),
-    until: boundedText(ISO, 96),
-    /** The whole text as the server shows it, a block of markdown: never shortened or reworded. */
-    shown: written(8000),
-    /** Whether the server can tell which file the program runs. */
-    known: z.boolean(),
-    files: positiveInt(true).max(40),
-    contents: written(8000).nullable(),
-    before: z.enum(['refused', 'revoked']).nullable(),
+    condition: watchConditionSchema,
+    outcome: watchOutcomeSchema,
   }),
 ])
 
@@ -185,12 +228,8 @@ export const whatMessageSchema = z.discriminatedUnion('key', [
   message('moved', { reference, under: reference }),
   message('cancelled', { reference, question: question.nullable() }),
   message('closed', { reference }),
-  message('put_off', {
-    reference,
-    until: until.nullable(),
-    comments: comments.nullable(),
-    reason: written(400),
-  }),
+  message('put_off', putOff),
+  message('put_off_when', { ...putOff, when: watchConditionSchema }),
   message('steps', {
     changes: boundedList(
       strictObject({

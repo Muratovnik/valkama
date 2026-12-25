@@ -55,6 +55,10 @@ is complete on its own.
   `tests/test_store_schema_pin.py` pins the fresh store's
   declaration to the version it belongs to: a change to that declaration without
   a raise fails it, and the commit that makes the raise moves the pin there.
+- A new kind of condition, on a watch or on work put off, does not raise the store's
+  schema: it is one entry of `planning.conditions.KINDS` with its words and its test, and
+  a row keeps the kind's name and its parameters as JSON. A `CHECK` that lists kinds or
+  actions, or a column for one kind's field, would bring the raise back.
 Before adding a `subprocess.run`, read `.agents/rules/subprocess-encoding.md`.
 On Windows `text=True` swallows decode failures, so subprocess text goes through
 `processes.run_text` — bytes in, decoded with a named codec and error policy —
@@ -134,7 +138,7 @@ stops every session at its next open of the store, and a store Valkama 2.9 left
 needs `valkama migrate work-model` once, run with its servers stopped (`--stop-servers`); it takes
 the verified recovery point `pre3.0` first. A store Valkama 3.0 left needs
 `valkama migrate 3.1` the same way, after the recovery point `pre3.1`. Stores at
-schema 30, 33, 34 or 35 need `valkama migrate 3.2` after `pre3.2`. A raise after 3.1.0
+schema 30, 33, 34, 35 or 36 need `valkama migrate 3.2` after `pre3.2`. A raise after 3.1.0
 appends its step to `store.LINE_3_2_STEPS`, which `migrate 3.2` and both earlier commands take.
 Treat that install and that command as one migration and give them the same backup
 and rollback. Only the

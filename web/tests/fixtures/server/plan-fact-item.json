@@ -1,7 +1,7 @@
 {
   "interface_version": "valkama-planning-api",
   "plan_fact": {
-    "reference": "MAIN-49",
+    "reference": "MAIN-51",
     "closed_at": null,
     "plan_minutes": 45,
     "spent_seconds": 0.0,

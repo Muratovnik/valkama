@@ -13,7 +13,7 @@ import type { Locator, Page } from '@playwright/test'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { broken, scripted } from '../support/scriptWatches.ts'
+import { BROKEN, UNKNOWN } from '../support/carriedWatches.ts'
 import { installBackend } from './backend.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
@@ -55,14 +55,6 @@ const SIGNAL = {
     agent_id: 'a7f3c19e0b2d4e51',
   },
 }
-
-/** A script that waits for the owner, one that ran and one that broke, each with long words. */
-const WRITTEN = `waiting for ${'release-candidate-'.repeat(12)}\n`.repeat(30)
-const SCRIPTS = [
-  scripted({ state: 'asked', ran_at: null, result: null }),
-  scripted({ untrusted_output: WRITTEN }, { watch_id: '00000000-0000-4000-8000-000000000093' }),
-  broken(WRITTEN, '00000000-0000-4000-8000-000000000094'),
-]
 
 type Sent = Record<string, unknown>
 
@@ -249,7 +241,7 @@ for (const width of [1680, 1024, 390]) {
     await expect(listed).toHaveCount(2)
     await expect(listed.first()).toContainText(SILENCE.condition)
     await expect(listed.first()).toContainText(
-      'Returns the task to triage and wakes the session that set it and those holding the task',
+      'Returns the task to triage and wakes the session that set it and those holding the task, if they are open',
     )
     await expect(listed.first()).toContainText('Waits until Aug 20')
     await expect(listed.first()).toContainText('set by session')
@@ -290,7 +282,7 @@ test('in Russian at 390px the rows say the same in the interface’s words and k
     'по сигналу release-candidate-artifacts-uploaded',
   )
   await expect(listed.first()).toContainText(
-    'Вернёт задачу в разбор и разбудит поставившую сессию и исполнителей задачи',
+    'Вернёт задачу в разбор и разбудит поставившую сессию и исполнителей задачи, если они открыты',
   )
   await expect(listed.first()).toContainText('поставила сессия')
   await expect(listed.nth(1)).toContainText('Спросит владельца и разбудит поставившую сессию')
@@ -300,44 +292,21 @@ test('in Russian at 390px the rows say the same in the interface’s words and k
   await page.screenshot({ path: info.outputPath('watches-390-ru.png'), animations: 'disabled' })
 })
 
-const SAID = [
-  [
-    1680,
-    'en',
-    {
-      said: [/^Waits for your approval/u, /the condition has not come$/u, /it exited 2$/u],
-      output: 'What the script wrote (untrusted text)',
-      revoke: 'Take the approval back',
-      asks: 'Every watch that waits on it ends',
-    },
-  ],
-  [
-    390,
-    'ru',
-    {
-      said: [/^Ждёт вашего одобрения/u, /условие пока не наступило$/u, /код выхода 2$/u],
-      output: 'Что вывел скрипт (недоверенный текст)',
-      revoke: 'Отозвать одобрение',
-      asks: 'Все наблюдатели, которые его ждут, завершатся',
-    },
-  ],
-] as const
-for (const [width, locale, words] of SAID) {
-  test(`at ${width}px in ${locale} a script says what it waits for, how it ran and how it broke`, async ({
+for (const [width, locale, broke, unknown] of [
+  [1680, 'en', /it exited 2$/u, 'on a condition this version of Valkama does not know: tide'],
+  [390, 'ru', /код выхода 2$/u, 'по условию, которого эта версия Valkama не знает: tide'],
+] as const) {
+  test(`at ${width}px in ${locale} a broken script and a condition of another build say what they are`, async ({
     page,
   }, info) => {
-    const { drawer } = await openCard(page, width, undefined, { locale, watches: SCRIPTS })
+    const { drawer } = await openCard(page, width, undefined, {
+      locale,
+      watches: [BROKEN, UNKNOWN],
+    })
     const listed = rows(drawer)
-    await expect(listed).toHaveCount(3)
-    for (const [at, said] of words.said.entries())
-      await expect(listed.nth(at).locator('[data-watch-part="script"]')).toHaveText(said)
-    await expect(drawer.getByRole('button', { name: words.revoke })).toHaveCount(1)
-
-    const ran = listed.nth(1)
-    await ran.getByRole('button', { name: words.output }).click()
-    await expect(ran.locator('.watch-written')).toBeVisible()
-    await ran.getByRole('button', { name: words.revoke }).click()
-    await expect(ran.getByRole('group')).toContainText(words.asks)
+    await expect(listed).toHaveCount(2)
+    await expect(listed.first().locator('[data-watch-part="ended"]')).toHaveText(broke)
+    await expect(listed.nth(1).locator('[data-watch-part="condition"]')).toHaveText(unknown)
     const frame = await box(drawer)
     for (const row of await listed.all()) {
       const { right } = await box(row)
@@ -346,10 +315,10 @@ for (const [width, locale, words] of SAID) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
-    await expectNoSilentClipping(page, `scripts at ${width}`, '.drawer')
+    await expectNoSilentClipping(page, `carried watches at ${width}`, '.drawer')
     await listed.first().scrollIntoViewIfNeeded()
     await page.screenshot({
-      path: info.outputPath(`watch-scripts-${width}.png`),
+      path: info.outputPath(`watches-carried-${width}.png`),
       animations: 'disabled',
     })
   })
@@ -410,7 +379,7 @@ test('in Russian at 390px the system events say each watch set and how each ende
   // A moment and a state are named as everywhere on the card, so only their shape is held here.
   const said = [
     `когда в ${workItemRef.reference} 2 дня не будет ничего нового: вернуть в разбор`,
-    /^наступил момент: .+; задача вернулась в разбор$/u,
+    /^пришло время, .+; задача вернулась в разбор$/u,
     /: сработал наблюдатель$/u,
     /^MAIN-7 закрыта в состоянии «[^»]+»; «[^»]+» уже не наступит$/u,
     'снят владельцем',

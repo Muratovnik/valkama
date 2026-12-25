@@ -5,6 +5,9 @@
     "correctness": "error"
   },
   "rules": {
-    "no-control-regex": "off"
+    "no-control-regex": "off",
+    // `then` is a field of the wire contract, a string that says what happens
+    // when put-off work comes back: awaiting such a record calls nothing.
+    "unicorn/no-thenable": "off"
   }
 }

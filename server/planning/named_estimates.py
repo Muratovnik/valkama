@@ -49,7 +49,7 @@ def _needed(conn: sqlite3.Connection, _context: store_steps.Context) -> bool:
     return (
         not planning_store.has_table(conn, TABLE)
         or planning_store.event_actions_refused(conn)
-        or planning_store.participation_keys_refused(conn)
+        or planning_store.participation_keys_refused(conn, ("estimate_required",))
     )
 
 

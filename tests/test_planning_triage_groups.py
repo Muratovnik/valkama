@@ -223,6 +223,30 @@ class AgentGroupTests(GroupHarness):
         )
         self.assertEqual([], self.owners_list())
 
+    def test_later_of_the_owner_asks_them_again_and_of_an_agent_does_not(self) -> None:
+        self.at(participation.MINIMAL)
+        for by, then in ((None, "work"), (calls.browser(), "ask")):
+            with self.subTest(then=then):
+                group = {"until": "2026-12-01"}
+                if by is None:
+                    made = self.group(self.findings(2), "later", title=then, group=group)
+                else:
+                    made = self.person(
+                        "/api/planning/work-items",
+                        space="ALPHA",
+                        title=then,
+                        kind="goal",
+                        checklist=CONDITIONS,
+                        group={
+                            "items": self.findings(2),
+                            "answer": "later",
+                            "why": WHY,
+                            **group,
+                        },
+                    )
+                full = service.get_work_item(self.conn, str(made["reference"]))
+                self.assertEqual(then, full["deferred"]["then"])
+
     def test_a_later_group_takes_the_comment_counts_that_putting_off_takes(self) -> None:
         self.at(participation.MINIMAL)
         for title, until in (
@@ -623,19 +647,18 @@ class OwnerAnswerTests(GroupHarness):
         for task in tasks:
             self.assertEqual(("triage", None, goal), self.where(task))
             self.assertIn("ancestor_deferred", self.card(task)["withheld"])
-        # After the day the goal comes back to triage with its tasks under it, and the owner
-        # is asked about it again.
+        # After the day the owner, who said later, is asked again: the goal and its tasks stay
+        # as they put them off until the answer.
         with mock.patch.object(leases, "utc_now", lambda: CAME):
             done = sweep.run_pass(self.conn)
         self.assertEqual({sweep.RETURNS: 1}, done.changed)
-        self.assertEqual(("triage", None, None), self.where(goal))
-        self.assertEqual(1, len(self.events(goal, "returned")))
-        [returned] = self.waiting_on(goal)
+        self.assertEqual(("deferred", None, None), self.where(goal))
+        self.assertEqual([], self.events(goal, "returned"))
         asked = self.conn.execute(
-            "SELECT purpose FROM work_item_requests WHERE action_id = ? AND status = 'pending'",
-            (returned.id,),
+            "SELECT purpose FROM work_item_requests WHERE work_item_id = ? AND status = 'pending'",
+            (self.item_id(goal),),
         ).fetchall()
-        self.assertEqual([("goal",)], [tuple(row) for row in asked])
+        self.assertEqual([("return",)], [tuple(row) for row in asked])
         for task in tasks:
             self.assertEqual(("triage", None, goal), self.where(task))
 

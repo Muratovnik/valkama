@@ -2957,7 +2957,7 @@ blocker it waits on, drawn as its glyph and its reference («⛔ MAIN-12», name
 its glyph and says its words on hover. A tile that stands ready and that the take-next
 queue would still not give is muted: its title takes the finished tile's muted ink, and
 its first line ends with the blocker, or, with none open, a sign and a word for the queue's
-first reason — «ждёт ответа», «вручную», «отложено выше», «ждёт вашего слова», «другое
+first reason — «ждёт ответа», «ждёт условия», «вручную», «отложено выше», «ждёт вашего слова», «другое
 пространство» — whose
 whole sentence, «Очередь её не выдаёт: она ждёт ответа владельца», is its name and its
 hover text. Tone alone means nothing and a hint is not seen, so the word is on the tile; a
@@ -2983,7 +2983,10 @@ said only that they are, and each had to be opened to learn whom it waits for. A
 on one line under its title, after the goal and the project, and a graph card in the holder's
 place, for what the work waits for is acted on before who had it. A task at work with nobody on it
 says there what it waits for (`useWaitWords`), its sign without the tone of a hindrance: an answer
-or a merge is the way of work. Then the labels on one
+or a merge is the way of work. A ready task its last holder left waiting for a condition says
+that condition there in the same words, «Ждёт условия: по сигналу key-came». A ready task whose wait ended while nobody took it, a watch or its being put off, says there what
+it brought (`useOutcomeWords`): after a check, «Условие наступило: пришёл сигнал key-came»; after the
+sign of a wait, when the condition did not come, «Ожидание окончено: срок вышел, а условие не наступило». Then the labels on one
 line — as many whole ones as it holds, up to three, then a button naming the remaining labels («2 more labels»). It reveals the complete
 set in place, even for one label too long for the line. The last line holds three facts at
 once: the time of the last activity at its start, and at its end the holder and the steps, each
@@ -4007,6 +4010,9 @@ enough, and under a finger the rows stand apart by what its target needs. A fine
 each side stands between the properties and the people working on the item. On a blocked item,
 keep the state, reason and person responsible together before the other properties. One with no
 reason on record says so in one phrase, «Заблокировано, причина не записана».
+What its waits brought stands with them, a line an outcome after the same signs, until the task is taken,
+and under it, on a task that outcome put back in the queue, why it was blocked: «До этого была
+заблокирована: …». Whoever takes the task decides by the two together.
 Each fact starts with its name in the quiet ink, in the column on one edge,
 «Приоритет», «Состояние», «Метки», «Исполнитель», «Подписаны»
 and «Родитель», with the value on the name's baseline. Who holds or held the work is
@@ -4156,7 +4162,15 @@ or a count clears the card. With a day and a count both chosen, a line says «В
 или после этих комментариев — что наступит раньше.» It stands 8px under the day and the count it
 qualifies, before the card wherever the card is not beside them, as in this window, where each
 field stands across it; where the card is beside them, it ends the fields, so the card does not
-move as it appears. Under the card it read as a word about the card. «Отложить» is unavailable,
+move as it appears. Under the card it read as a word about the card.
+«Когда наступит» under them says what is done then, in two segments: «Вернуть
+в работу», which stands chosen, or «Спросить меня». Where the server says the card would go
+elsewhere, the first reads «Вернуть в разбор», or, where the reader is asked either way, only
+«Спросить меня» stands there. «Почему ждёт» stands last, so a refusal
+stands right under it. A put-off card says the same in its state's
+line, after the terms and before the reason: «Отложено до 18 ноября · затем в работу — ждём
+поставщика», by where the server says it will go, not by what was chosen. Once it came and the
+question stands on the card, the line leaves that out. «Отложить» is unavailable,
 the reason under the fields, until both are said, for a day already gone and for a count that is
 no whole number from 1 to 999. The reason holds the room of every reason it can come to say, so
 the value that makes the press available moves nothing: given room only while it stood, it took

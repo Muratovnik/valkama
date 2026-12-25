@@ -22,8 +22,10 @@ from . import (
     api,
     calls,
     commits,
+    conditions,
     continuation,
     deferral,
+    github_condition,
     groups,
     images,
     item_projects,
@@ -34,6 +36,8 @@ from . import (
     model,
     named_estimates,
     option_actions,
+    package_condition,
+    page_condition,
     person_events,
     plan_sections,
     planned_files,
@@ -46,7 +50,6 @@ from . import (
     states,
     triage,
     waiting,
-    watch_scripts,
     watches,
     words,
 )
@@ -191,7 +194,7 @@ _VERBOSE = {
 }
 #: A step of the item named by its id, or by the start of it a card or a summary quotes.
 #: A signal's name as the watch that waits for it and the signal that fires it take it.
-_SIGNAL_NAME = _text(watches.SIGNAL_LIMIT, pattern=watches.SIGNAL_NAME.pattern)
+_SIGNAL_NAME = _text(conditions.SIGNAL_LIMIT, pattern=conditions.SIGNAL_NAME.pattern)
 _WATCH_ID = _text(watches.TEXT_LIMIT)
 _STEP_ID = _text(
     model.UUID_LENGTH,
@@ -289,9 +292,9 @@ _OPTION_ACTIONS = {
     " the owner's choice of this option carries out, in order, as the owner's. do"
     " is transition (state, reason), close (summary, state: a completed or"
     " cancelled one, completed by default), tick (step: a step's item_id), defer"
-    " (until, reason), link or unlink (other, kind). item is the item, of this"
-    " space, it acts on: this one when left out. Each is checked now as its write"
-    " would be. On the answer one whose item moved since, or that is refused, is"
+    " (until, reason, then, when: as defer takes them), link or unlink (other, kind)."
+    " item is the item, of this space, it acts on: this one when left out. Each is"
+    " checked now as its write would be. On the answer one whose item moved since, or that is refused, is"
     " not made, and you hear why. Only the owner answers such a question, never"
     " declined or changed.",
     "items": {
@@ -310,6 +313,8 @@ _OPTION_ACTIONS = {
             },
             "step": _STR,
             "until": _STR,
+            "then": {"type": "string", "enum": list(deferral.THEN)},
+            "when": {"type": "object"},
             "other": WORK_ITEM_REFERENCE,
             "kind": {"type": "string", "enum": sorted(model.LINK_KINDS)},
         },
@@ -445,15 +450,35 @@ _UNTIL = _text(
     " or 3 comments; or the reference or work_item_id of the open item whose close it"
     " waits on.",
 )
+#: The fields of the conditions of the world outside, by their types alone: the skill's table
+#: and the refusal of a wrong call, both made from the registry, say what each kind takes.
+_OUTSIDE = {
+    "check": _text(conditions.TEXT_LIMIT),
+    **dict.fromkeys(("repo", "commit"), _STR),
+    "release": _text(github_condition.TAG_LIMIT),
+    "registry": {"type": "string", "enum": list(package_condition.REGISTRY_NAMES)},
+    "name": _text(package_condition.NAME_LIMIT),
+    "newer_than": _text(package_condition.VERSION_LIMIT),
+    **dict.fromkeys(("pr", "issue", "every_minutes"), _INT),
+    "awaits": {"type": "string", "enum": ["merged", "closed", "answered"]},
+    "url": _text(page_condition.URL_LIMIT),
+    **dict.fromkeys(("field", "contains"), _text(page_condition.TEXT_LIMIT)),
+    **{name: {"type": ["string", "number", "boolean"]} for name in ("at_least", "equals")},
+    **dict.fromkeys(("exists", "changed"), _BOOL),
+}
 #: What a batch's defer takes, and what putting work off does.
 _DEFER_FORM = (
     "Put the item off until a day, a time, a count of new comments on it, a count or a day"
-    " whichever comes first, or another open item's close: until and reason are both required. It"
-    " moves to its deferred state, loses its basis and its claims; nothing takes it from the"
-    " queue. When the wait is over, a cancelled or deleted item ending it as a close does, it"
-    " returns to triage, or, under goals and stages all accepted, waits as a question to the"
-    " owner: do it, later or drop it. An item merged away passes the wait to the item it merged"
-    " into. A claim or any transition out of deferred, a cancel included, ends the wait, but while"
+    " whichever comes first, or another open item's close: until and reason are both required. when"
+    " adds a condition a machine can check. On"
+    " an item put off already, only what is named changes, then alone included. It"
+    " moves to its deferred state and loses its claims; nothing takes it from the"
+    " queue. When the wait is over, a cancelled or deleted item ending it as a close does,"
+    " accepted work is ready again on the acceptance it had, a goal or stage open again, and work"
+    " never accepted returns to triage; with then ask it waits as a question to the"
+    " owner: do it, later or drop it. The record's comes_back says which: ready, triage or"
+    " question. What the owner chose for then an agent cannot change. An item merged away passes"
+    " the wait to the item it merged into. A claim or any transition out of deferred, a cancel included, ends the wait, but while"
     " the question to the owner is open an agent can neither claim the item nor move it anywhere"
     " but cancelled (acceptance_question); a new parent keeps the wait. A goal or stage is put off"
     " the same way: the work under it stays with whoever holds it, and the queue hands out none of"
@@ -783,9 +808,11 @@ TOOLS = [
         "get_work_item",
         "Read a work item",
         "One item. By default its card: reference, title, kind, priority, state, open,"
-        " container_state, acceptance, started_at, waits_for, cancelled_blockers (the"
-        " cancelled items still linked to block it, only when there are any), blocked_reason (why"
-        " it stands blocked, when that was said), workable,"
+        " container_state, acceptance, started_at, waits_for, cancelled_blockers (cancelled"
+        " items still linked to block it), blocked_reason (why it stands blocked), awaited (what the watches its holder set"
+        " still wait for), wait_outcomes (what its waits brought since it"
+        " was last taken), blocked_before (why it was blocked before such an outcome put it back"
+        " in the queue), workable,"
         " withheld, left_with_summary (only on an open task nobody holds that already has a"
         " closing summary), repeats (how many sessions wrote on a ready task nobody took),"
         " returned_from_review (what the owner said to fix, until it enters"
@@ -822,7 +849,8 @@ TOOLS = [
         " open goal or stage shows state null and container_state: not_started,"
         " in_progress or awaiting_confirmation. workable says whether its space's queue may"
         " give it now and withheld why not: goal_or_stage, not_ready, held, waits,"
-        " question, start_on_word, no_start, ancestor_triage, ancestor_deferred,"
+        " question, watch, start_on_word,"
+        " no_start, ancestor_triage, ancestor_deferred,"
         " ancestor_start_on_word, ancestor_cancelling,"
         " ancestor_waits, ancestor_closed or queue_off. On a goal or stage start_on_word"
         " says since when it waits for the owner's word to start, null when it does not:"
@@ -834,7 +862,7 @@ TOOLS = [
         " names the holder whose claim the sweep released, why and when, until the next"
         " claim. work, on a task at work, says whether anybody works on it now or did in the"
         " last half hour, since when nobody has, and what it waits for: question, blocked,"
-        " unmerged, merged, not_started or idle. The last three with no work for a day go"
+        " watch, unmerged, merged, not_started or idle. The last three with no work for a day go"
         " back to the queue. unmerged_work, on a task nobody holds, names the commits an"
         " earlier holder left off the main branch and who that was.",
         READ_ONLY,
@@ -1058,6 +1086,12 @@ TOOLS = [
         " force takes it over and records the takeover, release hands it back."
         " previous_claim in the answer names the session that held it before and the commits"
         " it left off the main branch: look at its branches before doing the work again."
+        " left_outcomes there says what the task's watches and its being put off brought since it was last taken, told"
+        " once, with blocked_before when that put a blocked task back in the queue, and"
+        " left_waits the conditions its watches still wait for: what you would begin may be"
+        " waiting for them."
+        " ask_owner_first there says the task was put off until the owner says to do it, and why:"
+        " ask them before you start, since your claim ended that wait."
         " A subagent is refused what its own session, or another running agent of it, holds:"
         " handed one step, take that step; handed the whole task, send force."
         " Only a task is held: a goal or stage is refused, a task in review too (the"
@@ -1073,7 +1107,10 @@ TOOLS = [
         " is still claimed by other than a stopped subagent; with no ready state to reach the"
         " release is refused, since"
         " nothing at work stands unheld, and so is taking over a stale claim there. A"
-        " released blocked task stays blocked, held by nobody. A transition to any state"
+        " released blocked task stays blocked, held by nobody, until your watch on it ends or the"
+        " owner answers your question with nobody to see it, or nobody writes on it for 30 days. A"
+        " released task whose watch of yours still waits is not given by the queue until then; one"
+        " that waits for a signal, until a day after your session ends. A transition to any state"
         " but an active or blocked one releases the item already: no release follows it."
         " The answer names the root of each project the task changes in project_roots:"
         " read each one's instructions before editing it. A valkama-files block in the task"
@@ -1108,8 +1145,8 @@ TOOLS = [
         "claim_ready_work_item",
         "Claim the next ready work item",
         "Choose and claim in one step the next task the queue gives: a task in a ready"
-        " state, unheld, with nothing unfinished blocking it and no open question to the"
-        " owner, under no goal or stage that is in triage, deferred, closed, blocked or"
+        " state, unheld, with nothing unfinished blocking it, no open question to the"
+        " owner and no watch its last holder left waiting, under no goal or stage that is in triage, deferred, closed, blocked or"
         " waiting for the owner's word to start."
         " Order: urgent first, then a task with repeats, then work already started, then tasks of a goal or stage"
         " already under way, then by priority, oldest first. The queue is one space's:"
@@ -1123,6 +1160,7 @@ TOOLS = [
         " each project the task changes in project_roots: read each one's instructions"
         " before editing it. started.left_with_summary in work_item says the task already had a"
         " closing summary: read its summary before doing the work again."
+        " left_outcomes and left_waits are what claim_work_item says."
         " Answers with nothing when no task is workable; a record's"
         " withheld says why an item is not given."
         " The answer carries waiting when a person's words on a goal or stage above the"
@@ -1197,7 +1235,9 @@ TOOLS = [
         " holds unless force; refused with person_spoke, as a close is, for a merged"
         " item a person acted on that you have not been told of, unless force. The"
         " answer lists what each item moved. An item put off until a merged item waits"
-        " for the survivor instead.",
+        " for the survivor instead, and so does a watch; the watches waiting on a merged item"
+        " wait on the survivor, where a signal sent to the merged item still finds them. A"
+        " condition in when that the survivor could not take is named in warnings.",
         WRITES,
         {
             "id": {
@@ -1554,22 +1594,35 @@ TOOLS = [
             },
             "watch": {
                 "type": "object",
-                "description": "Wait for a condition and, when it holds, wake this session once"
+                "description": "Wait for a condition and, when it holds, wake this session once if"
+                " its client is still open: its main conversation, not a subagent. wake in the"
+                " answer says until when, or why nobody is woken. The outcome stays on the item for whoever takes it next"
                 " (wakes all: the item's other holders too). on names it: state"
                 " (item reaches state, a state key or category such as review,"
-                " completed, cancelled, started), answer (question answered),"
-                " silence (nothing new on item, or question unanswered, for"
+                " completed, cancelled, started; completed is no merged branch; for a goal or stage ready, once accepted and"
+                " open, or awaiting_confirmation), answer (question answered),"
+                " silence (no person or agent did anything on item, or question unanswered, for"
                 " quiet_days), moment (at a day or time with its zone, or quota"
-                " five_hour or week: that window's reset), signal (a process runs"
-                " `valkama signal <item> <signal>`) or script (argv, run in cwd"
-                " every_minutes once the owner approves that exact text, exits 0). action: wake (default),"
-                " to_triage (this item back to triage) or ask (a question to the"
-                " owner). It expires after expires_days (default 7, at most 30) and"
+                " five_hour or week: that window's reset for your session's account), signal (a process runs"
+                " the command that send in the answer gives: set the watch first, then start the"
+                " process), github (repo with commit: its checks"
+                " finished; pr or issue: awaits; release: a newer one), package (a stable"
+                " version on npm or pypi), http (a public page or a JSON field) or sessions (every other agent"
+                " session on this machine finished, its background work too; a cloud agent is not seen)."
+                " github, package and http are read at once: one that cannot be read, or has come,"
+                " sets nothing, and"
+                " checked.seen in the answer, text from outside, is what stands there now."
+                " script: check, the id of a script you registered with `valkama check add` in"
+                " your shell, exits 0; no tool registers one. action: wake (default),"
+                " to_triage (this item back to triage, unless somebody else took, moved or"
+                " accepted it since) or ask (a question to the"
+                " owner). While your watch waits, a task you hold is not let go as idle, and one"
+                " you release is not given by the queue. It expires after expires_days (default 7, at most 30) and"
                 " you hear that too. Refused when the condition cannot come or has"
                 " come (watch_impossible), and past 10 waiting per session"
                 " (watch_session_limit) or 20 per item (watch_item_limit).",
                 "properties": {
-                    "on": {"type": "string", "enum": list(watches.CONDITIONS)},
+                    "on": {"type": "string", "enum": conditions.names(conditions.WATCH)},
                     "item": {
                         **WORK_ITEM_REFERENCE,
                         "description": "The item a state or silence waits on; silence"
@@ -1580,23 +1633,15 @@ TOOLS = [
                         **_text(watches.TEXT_LIMIT),
                         "description": "The request_id a watch waits on.",
                     },
-                    "quiet_days": {"type": "integer", "minimum": 1, "maximum": watches.MOST_DAYS},
+                    "quiet_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": conditions.MOST_QUIET_DAYS,
+                    },
                     "at": _text(watches.TEXT_LIMIT),
-                    "quota": {"type": "string", "enum": list(watches.QUOTA_WINDOWS)},
+                    "quota": {"type": "string", "enum": list(conditions.QUOTA_WINDOWS)},
                     "signal": _SIGNAL_NAME,
-                    "argv": {
-                        "type": "array",
-                        "items": _text(watch_scripts.ARGUMENT_LIMIT),
-                        "minItems": 1,
-                        "maxItems": watch_scripts.MOST_ARGUMENTS,
-                        "description": "An interpreter and a script file, no shell.",
-                    },
-                    "cwd": {
-                        **_text(watch_scripts.FOLDER_LIMIT),
-                        "description": "The script's own small folder, absolute, in a project.",
-                    },
-                    "every_minutes": _span(watch_scripts.EVERY),
-                    "timeout_seconds": _span(watch_scripts.TIMEOUT),
+                    **_OUTSIDE,
                     "action": {"type": "string", "enum": list(watches.ACTIONS)},
                     "wakes": {"type": "string", "enum": list(watches.WAKES)},
                     "expires_days": {
@@ -1619,8 +1664,9 @@ TOOLS = [
                 ],
             },
             "signal": {
-                "description": "Fire every waiting watch on the item that waits for name. Refused"
-                " with signal_unexpected when none does. The note reaches the"
+                "description": "Fire every waiting watch on the item that waits for name, and bring"
+                " it back when it is put off until that signal. Refused"
+                " with signal_unexpected when nothing waits for it. The note reaches the"
                 " setter as untrusted text.",
                 "anyOf": [
                     {
@@ -1706,16 +1752,37 @@ TOOLS = [
                 "properties": {
                     "until": _UNTIL,
                     "reason": _text(service.PUT_OFF_REASON_LIMIT),
+                    "then": {
+                        "type": "string",
+                        "enum": list(deferral.THEN),
+                        "description": "What is done once the wait is over: work, the default,"
+                        " back to work; ask, the owner is asked first, only when what it waits"
+                        " for is itself the owner's word, never because the owner put it off"
+                        " until something.",
+                    },
+                    "when": {
+                        "type": "object",
+                        "description": "A condition that brings the work back before until, a"
+                        " day or time, which is then the latest: on and that kind's fields, as"
+                        " watch takes github, package, http, script and signal. A new until without"
+                        " when drops it.",
+                        "properties": {
+                            "on": {"type": "string", "enum": conditions.names(conditions.DEFER)},
+                            "signal": _SIGNAL_NAME,
+                            **_OUTSIDE,
+                        },
+                        "required": ["on"],
+                    },
                     "force": _FORCE,
                 },
-                "required": ["until", "reason"],
             },
             "move_out": {
                 "type": "object",
                 "description": "Take the item out of its goal or stage, with the reason, which"
                 " that goal or stage records: it goes to the top level and to"
                 " triage, keeps that it started, and loses its claims and its"
-                " basis. The one way to clear a parent. Refused for an item another"
+                " basis. The one way to clear a parent. Refused under a goal or stage that"
+                " waits for the owner's word to start (start_on_word), and for an item another"
                 " session holds unless force; not with transition, defer or"
                 " convert.",
                 "properties": {"reason": _STR, "force": _FORCE},
@@ -1751,7 +1818,8 @@ TOOLS = [
     _tool(
         "delete_work_item",
         "Delete a work item",
-        "Removes the item and its trail. Refuses while it still has children. Items put"
+        "Removes the item and its trail. Refuses while it still has children, and while a"
+        " watch of another live session waits on it: close it as cancelled then. Items put"
         " off until it return as if it closed.",
         DESTRUCTIVE,
         {"id": WORK_ITEM_REFERENCE},

@@ -6,13 +6,15 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { outcomeActSchema, watchOutcomeSchema } from '@/shared/api/composedTextModel.ts'
+import { outcomeActSchema } from '@/shared/api/composedMessage.ts'
+import { sessionWaitSchema, watchOutcomeSchema } from '@/shared/api/composedTextModel.ts'
 import type { WatchOutcome } from '@/shared/api/composedTextModel.ts'
 import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
 import { watchOutcomeText } from '@/shared/lib/watchOutcomeText.ts'
 
 import { sayIn, state } from './support/composedQuestions.ts'
 import type { Locale } from './support/composedQuestions.ts'
+import { ENDINGS } from './support/outsideConditions.ts'
 import { readServerFixture } from './support/serverFixtures.ts'
 
 /** A moment marked, so a test sees that the reader's words for it said it. */
@@ -25,6 +27,37 @@ const REFUSAL = '[guard] MAIN-12 is held by another session'
 
 /** Each key of an outcome, its values, and what it says in English and in Russian. */
 const OUTCOMES: [WatchOutcome, string, string][] = [
+  [
+    {
+      key: 'script_changed',
+      values: {
+        files: ['C:\\work\\check.py', '/work/helper.py'],
+        did: { key: 'asked', values: {} },
+      },
+    },
+    'the files of its script changed (check.py, helper.py), so it runs no more; the owner was asked',
+    'файлы скрипта изменились (check.py, helper.py), поэтому он больше не запускается; владельцу задан вопрос',
+  ],
+  [
+    { key: 'script_never', values: {} },
+    'the script answered that it will not come',
+    'скрипт ответил, что условие не наступит',
+  ],
+  [
+    { key: 'script_gone', values: {} },
+    'its script is registered no more',
+    'скрипт больше не зарегистрирован',
+  ],
+  [
+    { key: 'script_idle', values: { since: AT, off: false } },
+    `its script has not run since <${AT}>, so nobody checked whether it came`,
+    `скрипт не запускался с <${AT}>, поэтому никто не проверил, наступило ли условие`,
+  ],
+  [
+    { key: 'script_idle', values: { since: AT, off: true } },
+    `its script has not run since <${AT}>, because scripts of agents are turned off in Settings`,
+    `скрипт не запускался с <${AT}>: скрипты агентов выключены в настройках`,
+  ],
   [
     { key: 'came', values: { reference: 'MAIN-12', state: 'review', did: null } },
     'MAIN-12 came to Review',
@@ -48,7 +81,7 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
   [
     { key: 'moment', values: { at: AT, quota: false, did: { key: 'to_triage', values: {} } } },
     `the moment came: <${AT}>; the task went back to triage`,
-    `наступил момент: <${AT}>; задача вернулась в разбор`,
+    `пришло время, <${AT}>; задача вернулась в разбор`,
   ],
   [
     { key: 'moment', values: { at: AT, quota: true, did: { key: 'in_triage', values: {} } } },
@@ -74,9 +107,78 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     `пришёл сигнал built; задача осталась на месте: ${REFUSAL}`,
   ],
   [
+    {
+      key: 'sessions',
+      values: {
+        count: 2,
+        finished: ['0a000000-0000-4000-8000-00000000000a', '0b000000-0000-4000-8000-00000000000b'],
+        waiting: 1,
+        asking: ['0c000000-0000-4000-8000-00000000000c'],
+        expecting: 2,
+        expected: [
+          {
+            session: '0d000000-0000-4000-8000-00000000000d',
+            on: [
+              {
+                key: 'condition',
+                values: {
+                  condition: { key: 'state', values: { reference: 'MAIN-1', state: 'done' } },
+                },
+              },
+              { key: 'owner', values: { reference: 'MAIN-2' } },
+            ],
+            more: 1,
+          },
+          {
+            session: '0e000000-0000-4000-8000-00000000000e',
+            on: [
+              { key: 'session', values: { reference: 'MAIN-3' } },
+              { key: 'reply', values: { reference: 'MAIN-4' } },
+            ],
+            more: 0,
+          },
+        ],
+        did: null,
+      },
+    },
+    '2 other sessions finished (0a000000, 0b000000); 1 waits for your answer (0c000000); 2 more ended their turns and wait (0d000000: when MAIN-1 comes to done, your answer on MAIN-2 and 1 more; 0e000000: another session’s answer on MAIN-3, a reply on MAIN-4); agents in a cloud are not seen',
+    'закончили 2 другие сессии (0a000000, 0b000000); 1 ждёт вашего ответа (0c000000); ещё 2 закончили ход и ждут (0d000000: когда MAIN-1 перейдёт в «done», ваш ответ в MAIN-2 и ещё 1; 0e000000: ответ другой сессии в MAIN-3, ответ на комментарий в MAIN-4); агентов в облаке не видно',
+  ],
+  [
+    {
+      key: 'sessions',
+      values: {
+        count: 5,
+        finished: ['0a000000-0000-4000-8000-00000000000a'],
+        waiting: 0,
+        asking: [],
+        expecting: 0,
+        expected: [],
+        did: { key: 'asked', values: {} },
+      },
+    },
+    '5 other sessions finished (0a000000 and 4 more); agents in a cloud are not seen; the owner was asked',
+    'закончили 5 других сессий (0a000000 и ещё 4); агентов в облаке не видно; владельцу задан вопрос',
+  ],
+  [
     { key: 'ran_out', values: {} },
     'the time ran out; the condition did not come',
     'срок вышел, а условие не наступило',
+  ],
+  [
+    { key: 'ran_out', values: { did: { key: 'asked', values: {} } } },
+    'the time ran out; the condition did not come; the owner was asked',
+    'срок вышел, а условие не наступило; владельцу задан вопрос',
+  ],
+  [
+    { key: 'item_closed', values: {} },
+    'the task it stood on closed',
+    'задача, на которой он стоял, закрыта',
+  ],
+  [
+    { key: 'item_deleted', values: { reference: 'MAIN-12' } },
+    'the task it stood on, MAIN-12, was deleted',
+    'задача MAIN-12, на которой он стоял, удалена',
   ],
   [
     { key: 'deleted', values: {} },
@@ -87,6 +189,16 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     { key: 'closed', values: { reference: 'MAIN-12', closed: 'cancelled', state: 'review' } },
     'MAIN-12 closed as cancelled; Review will not come',
     'MAIN-12 закрыта в состоянии «cancelled»; «Review» уже не наступит',
+  ],
+  [
+    { key: 'cannot_come', values: { reference: 'MAIN-12', state: 'review', goal: true } },
+    'MAIN-12 is a goal now; Review will not come',
+    'MAIN-12 теперь цель; «Review» уже не наступит',
+  ],
+  [
+    { key: 'cannot_come', values: { reference: 'MAIN-12', state: 'review', goal: false } },
+    'MAIN-12 is a task now; Review will not come',
+    'MAIN-12 теперь задача; «Review» уже не наступит',
   ],
   [
     { key: 'unanswerable', values: { status: 'declined' } },
@@ -124,21 +236,66 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     'the script broke: it could not start',
     'скрипт сломан: не удалось запустить',
   ],
-  [
-    { key: 'script_refused', values: {} },
-    'the owner refused the script',
-    'владелец отклонил скрипт',
-  ],
-  [
-    { key: 'script_revoked', values: {} },
-    'the owner took back the approval of the script',
-    'владелец отозвал одобрение скрипта',
-  ],
   [{ key: 'cancelled', values: { by: 'owner' } }, 'cancelled by the owner', 'снят владельцем'],
   [
     { key: 'cancelled', values: { by: 'session' } },
     'cancelled by the session that set it',
     'снят сессией, которая его поставила',
+  ],
+  [
+    { key: 'signal', values: { signal: 'built', did: { key: 'held', values: {} } } },
+    'the signal built came; the task stays with whoever holds it',
+    'пришёл сигнал built; задача осталась у того, кто её держит',
+  ],
+  [
+    { key: 'signal', values: { signal: 'built', did: { key: 'overtaken', values: {} } } },
+    'the signal built came; the task stays where it stood: it was taken or moved after the watch was set',
+    'пришёл сигнал built; задача осталась на месте: её взяли или перевели уже после постановки наблюдателя',
+  ],
+  [
+    { key: 'owner_answered', values: { question: QUESTION, status: 'answered' } },
+    'the owner answered the question',
+    'владелец ответил на вопрос',
+  ],
+  [
+    { key: 'owner_answered', values: { question: QUESTION, status: 'declined' } },
+    'the owner declined the question',
+    'владелец отклонил вопрос',
+  ],
+  [
+    { key: 'block_forgotten', values: { days: 30 } },
+    'nothing new for 30 days, check the reason',
+    '30 дней ничего нового, проверьте причину',
+  ],
+  [
+    { key: 'put_off_date', values: { until: '2026-12-01' } },
+    'the day <2026-12-01> came',
+    'пришёл срок, <2026-12-01>',
+  ],
+  [
+    { key: 'put_off_comments', values: { comments: 2 } },
+    '2 new comments came',
+    'появились 2 новых комментария',
+  ],
+  [
+    { key: 'put_off_item', values: { reference: 'MAIN-12', how: 'completed' } },
+    'MAIN-12 is done',
+    'MAIN-12 выполнена',
+  ],
+  [
+    { key: 'put_off_item', values: { reference: 'MAIN-12', how: 'cancelled' } },
+    'MAIN-12 is cancelled',
+    'MAIN-12 отменена',
+  ],
+  [
+    { key: 'put_off_item', values: { reference: 'MAIN-12', how: 'deleted' } },
+    'MAIN-12 is deleted',
+    'MAIN-12 удалена',
+  ],
+  [
+    { key: 'circle', values: { circle: ['MAIN-12', 'MAIN-14'] } },
+    'the tasks waited for each other: MAIN-12 → MAIN-14 → MAIN-12',
+    'задачи ждали друг друга: MAIN-12 → MAIN-14 → MAIN-12',
   ],
 ]
 
@@ -164,7 +321,7 @@ describe('a watch’s outcome', () => {
   })
 
   it('has an example of every key of an outcome and of what an action did', () => {
-    expect(new Set(OUTCOMES.map(([message]) => message.key))).toEqual(
+    expect(new Set([...OUTCOMES, ...ENDINGS].map(([message]) => message.key))).toEqual(
       new Set(Object.keys(shapeOf(watchOutcomeSchema))),
     )
     const did = OUTCOMES.flatMap(([message]) =>
@@ -175,11 +332,16 @@ describe('a watch’s outcome', () => {
 
   it('reads the keys and values the service defines, no more and no fewer', () => {
     const defined = readServerFixture('composed-texts.json') as Record<
-      'outcomes' | 'outcome_acts',
+      'outcomes' | 'outcome_acts' | 'waits',
       Record<string, string[]>
     >
-    expect(shapeOf(watchOutcomeSchema)).toEqual(sorted(defined.outcomes))
+    // A wait that ended without its condition says what its action did only when it did something.
+    const ended = shapeOf(watchOutcomeSchema)
+    for (const [key, names] of Object.entries(defined.outcomes))
+      if (!names.includes('did')) ended[key] = ended[key].filter((name) => name !== 'did')
+    expect(ended).toEqual(sorted(defined.outcomes))
     expect(shapeOf(outcomeActSchema)).toEqual(sorted(defined.outcome_acts))
+    expect(shapeOf(sessionWaitSchema)).toEqual(sorted(defined.waits))
   })
 
   it('is refused with a key or a value the service does not define', () => {

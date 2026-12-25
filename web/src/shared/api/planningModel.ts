@@ -48,6 +48,7 @@ import {
 import { actor, callField, holderField, serverText, workLabel } from '@/shared/api/planningText.ts'
 import { enumField, ID, invalid, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 import { taskWorkField, unmergedWorkField } from '@/shared/api/taskWorkModel.ts'
+import { awaitedSchema, waitOutcomeSchema } from '@/shared/api/watchModel.ts'
 import { verificationSchema } from '@/shared/api/workItemVerification.ts'
 export { WORK_ITEM_REFERENCE } from '@/shared/api/contract.ts'
 export {
@@ -146,8 +147,16 @@ const workItemBriefShape = {
   waits_for: boundedList(boundedText(WORK_ITEM_REFERENCE, 20), 500),
   /** The cancelled items still linked to block it; only on open work, and only when there are any. */
   cancelled_blockers: boundedList(boundedText(WORK_ITEM_REFERENCE, 20), 500).optional(),
+  /** What the task waits for itself, oldest first; only while it does. */
+  awaited: boundedList(awaitedSchema, 500).optional(),
   /** What was said as it came to the blocked state it stands in, in a space's rows and the full record. */
   blocked_reason: blockedReason.optional(),
+  /**
+   * What its watches and its being put off brought since it was last taken, in the full record and
+   * in a space's rows of ready work, and beside them why it was blocked before one of them put it back in the queue.
+   */
+  wait_outcomes: boundedList(waitOutcomeSchema, 20).optional(),
+  blocked_before: blockedReason.optional(),
   claim_ref: actor(),
   claim_state: claimStateField(),
   parent_id: boundedText(UUID, 36).nullable(),
@@ -439,7 +448,7 @@ const workItemShape = {
 const workItemSchema = recordObject(workItemShape)
 /**
  * The record a move answers with. A close that brought back work put off until it names those
- * references in `brought_back`; `returned` stays the record's own, why the item came back.
+ * references in `brought_back`; why an item itself came back stands in its `wait_outcomes`.
  */
 const movedItemSchema = recordObject({
   ...workItemShape,

@@ -21,7 +21,6 @@ python valkama.py <command> [options]
 | `launcher status [--directory DIR]` | verify launcher ownership and hashes, and whether the installed desktop app packs the pinned release's `desktop/` sources (`desktop_app`) |
 | `launcher listener status\|stop [--port 8642] [--directory DIR]` | inspect or stop only the Windows listener proven to run through the managed shim |
 | `launcher autostart enable [--port PORT] [--force] \| disable [--force] \| status` | on Windows, keep an on-demand listener on the port from login; off until enabled. `--port` defaults to `VALKAMA_PORT`, then `8642`; see [`SERVICE.md`](../../SERVICE.md#holding-the-port-from-login) |
-| `launcher watch-runner enable [--force] \| disable [--force] \| status` | on Windows, start the runner of watches' scripts at login; off until enabled. See [`watch-runner`](#watch-runner) |
 | `launcher uninstall [--directory DIR] [--force]` | remove only the managed launcher files, this launcher's login entries and Valkama's three Git hooks (see [The Git commit hook](client-hooks.md#the-git-commit-hook)) |
 | `skill install\|status\|uninstall [--client claude\|codex]... [--launcher-directory DIR] [--force]` | install, inspect or remove the Valkama skill where each client finds it; `--force` is for `install` and `uninstall`; see [`SERVICE.md`](../../SERVICE.md#install-the-skill) |
 | `summary [--space KEY]` | a short Planning-space report, meant for session hooks |
@@ -33,7 +32,8 @@ python valkama.py <command> [options]
 | `git-hook install\|status\|uninstall [--json] [--launcher-directory DIR]` | install, inspect or remove Valkama's Git commit hook in the global Git configuration; see [The Git commit hook](client-hooks.md#the-git-commit-hook) |
 | `hook CLIENT EVENT` | record one client hook event from stdin without a running server; see [Client hooks](client-hooks.md) |
 | `statusline [--source=statusline\|mod] [--previous=<base64>]` | Claude Code's status line command: record the quota reading it is given; see [The status line command](client-hooks.md#the-status-line-command) |
-| `watch-runner [scripts \| revoke HASH]` | run the scripts watches wait on, list the approved ones, or take an approval back; see [`watch-runner`](#watch-runner) |
+| `check add [--every MINUTES] [--timeout SECONDS] -- PROGRAM [ARGUMENT]...` | run a script once and register it as a condition to wait for; see [`check add`](#check-add) |
+| `watch-runner` | run the registered scripts while a condition waits for one; Valkama starts it by itself. See [`check add`](#check-add) |
 | `runtime` | print this checkout's backend and static identity |
 | `projects list\|add\|update\|remove\|bind\|unbind\|check\|apply\|doctor\|rollback\|upgrade\|downgrade\|import\|map-items` | manage the local project inventory and its projection; `map-items` writes the file the work-model migration gives work items their projects by; see [Project registry](configuration.md#project-registry) |
 | `config [--json]` | every setting, the layer it came from, and the value in use |
@@ -53,29 +53,29 @@ python valkama.py <command> [options]
 | `quota import --source FILE` | import subscription quota samples from a JSON-lines file, one window a line; importing again keeps nothing twice. The format is in [the connection contract](../connection-contract.md#subscription-quota-samples-and-accounts) |
 | `migrate work-model [--item-projects FILE] [--dry-run [--into DIR]] [--stop-servers]` | carry a store Valkama 2.9 left to the work model, once, with its servers stopped; see [Migrating a 2.9 store](store-upgrades.md#migrating-a-29-store) |
 | `migrate 3.1 [--dry-run [--into DIR]] [--stop-servers]` | carry a store Valkama 3.0 left to this build, once, with its servers stopped, then read every usage run again before letting the store go, with progress on stderr; see [Migrating a 3.0 store](store-upgrades.md#migrating-a-30-store) |
-| `migrate 3.2 [--dry-run [--into DIR]] [--stop-servers]` | carry a store at schema 30, 33, 34 or 35 to schema 36. `--stop-servers` first stops the Valkama servers holding the store and leaves the clients open (Windows). See [Migrating a 3.1 store](store-upgrades.md#migrating-a-31-store) |
+| `migrate 3.2 [--dry-run [--into DIR]] [--stop-servers]` | carry a store at schema 30, 33, 34, 35 or 36 to schema 37. `--stop-servers` first stops the Valkama servers holding the store and leaves the clients open (Windows). See [Migrating a 3.1 store](store-upgrades.md#migrating-a-31-store) |
 | `attach NAME PATH [--label TEXT]` | attach another database file as a scope. A copy carries the identity of the store it was taken from, so a file that carries the identity of the main store, of an entry that recorded it or of a readable listed file is refused, since one store is read from one file. The refusal names that entry without calling either file a copy and, for an attached entry, says to detach it if it is the copy. The file's store is recorded unless the main store, or a listed file without a record of its store, cannot be read at that moment, since that file might be the store it was copied from; then it is listed without a record. A file that cannot be read when it is attached is recorded as unread instead, and holds back no later attach. Each attach also records the store of each listed file without a record once the main store and every such file, unread ones aside, can be read, when no other listed file carries the same store; two files that carry one store keep no record, and the order of the list decides between them. An attach reads these files within about a second in all, so locked files do not hold the list for long; a file it has not read by then counts as one that cannot be read. A refusal is printed as a message and the command exits non-zero. One attach or detach changes the list at a time: one that finds another under way waits for it, up to five seconds, and then refuses with "try again" and changes nothing |
 | `detach NAME` | drop a scope from every view; the file is untouched. Waits for another attach or detach, and prints a refusal as a message, as `attach` does |
 | `scopes [--json]` | list attached scopes and their Planning spaces. One store is read from one file, X: the main store, else the entry that recorded the store when attached, else the first readable file on the list that carries it. Every other file that carries the store is set aside: it shows `SET ASIDE: carries the same store as 'X', which is read instead; if 'X' is the copy, detach it` in place of `ok` (`SET ASIDE: carries the same store as the main store 'personal', which is read instead` when X is the main store), and none of its spaces are listed. The set-aside file is usually a copy, but not always: a store attached while its file could not be read records none, so a copy attached before that file is back is recorded and read, and the store's own file is set aside; detaching the copy makes the store's own file the one read again. A file is not read in place of a recorded entry even while that entry's file cannot be read. The main store is X only while it can be opened: with the main store unreadable, a file that carries its store is listed as read. A file that now holds another store than the one it recorded shows `SET ASIDE: the file holds another store than the one attached as 'NAME', not read`. With `--json` each scope carries `available`, `reason` (`null`, `store_unreadable`, `store_ambiguous` for a set-aside file or `store_replaced` for a replaced file) and `detail`, the text after `SET ASIDE: ` |
 
-## `watch-runner`
+## `check add`
 
-An agent can set a watch that waits on a script. Valkama asks you about the script's exact
-text first, and `watch-runner` is the one process that runs what you approved, with your
-rights. Without it an approved script waits, and `doctor` and the card say so.
+An agent waits for what Valkama cannot read itself with a script of its own. It registers the
+script in its shell, on Windows:
 
 ```powershell
-valkama launcher watch-runner enable
-valkama watch-runner scripts
-valkama watch-runner revoke HASH
+valkama check add --every 30 '--' python C:/work/wait-disk/check.py
 ```
 
-`enable` starts it at each Windows login and now; `disable` takes the login entry away, and
-the runner ends within a minute. On another system start `valkama watch-runner` yourself; one
-runs per store. `scripts` prints each approved script with its hash. `revoke` takes that
-approval back and ends every watch that waits on the script, as the card's own action does; it
-also takes the first 12 signs of the hash, which the toast about each approval gives.
-[The connection contract](../connection-contract.md#scripts-of-watches) says what an approval fixes.
+The command runs the script at once and registers it only when the script exits with 10, "not yet".
+It prints an id that a watch or a put-off names, and the files whose change ends the check. Then `valkama watch-runner` runs the script every
+30 minutes with your rights, at most two minutes a run, until it exits with 0 (it came) or 20 (it
+never will), its code changes, or nothing waits for it any more. Valkama starts that process when a script
+is waited for and it ends by itself, so there is nothing to turn on. You are not asked about a script. To stop
+all of them, turn off «Scripts of agents» in Settings, under Participation.
+
+What a script is held to and what is not noticed is in
+[Scripts as conditions](../connection-contract.md#scripts-as-conditions).
 
 ## `item`
 

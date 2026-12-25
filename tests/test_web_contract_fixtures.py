@@ -29,6 +29,7 @@ import sqlite3
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -39,18 +40,19 @@ from urllib.parse import urlencode
 from server import http_surface, mcp_surface, session_open, sessions, store, utc
 from server.alerts import settings as alert_settings
 from server.analytics import quota as analytics_quota
-from server.hooks import ingest, normalize
+from server.hooks import ingest, marks, normalize, wake_state
 from server.ops import doctor, git_hook, url_schemes
 from server.planning import (
     calls,
     composed,
     leases,
+    other_sessions,
     participation,
     read_model,
     requests,
     service,
     subscriptions,
-    watch_scripts,
+    wait_circles,
 )
 from server.projects import project_registry
 from server.quota import samples
@@ -60,8 +62,10 @@ from tests.open_plan_fixtures import temporary_drive
 from tests.registry_fixtures import project_entry, registry_bytes
 from tests.test_planning_questions import BOOLEAN, CHOICE, MULTI, TEXT
 from tests.web_fixture_closed import closed_in_period
+from tests.web_fixture_outside import outside_reads_of
 from tests.web_fixture_reads import plain_reads
 from tests.web_fixture_references import reference_reads
+from tests.web_fixture_scripts import script_reads
 from tests.web_fixture_work import work_reads
 
 FIXTURES = Path(__file__).resolve().parents[1] / "web" / "tests" / "fixtures" / "server"
@@ -444,6 +448,19 @@ class _Scenario:
                                 }
                             ],
                         },
+                        {
+                            "id": "later",
+                            "label": "Later",
+                            "actions": [
+                                {
+                                    "do": "defer",
+                                    "until": "2099-01-01",
+                                    "reason": "Waits for the owner to ask again.",
+                                    "when": {"on": "signal", "signal": "vendor-replied"},
+                                    "then": "ask",
+                                }
+                            ],
+                        },
                     ],
                 }
             ],
@@ -565,6 +582,12 @@ class _Scenario:
             client="claude",
         )
         conn = store.connect()
+        # The hook that wakes the session has left what it leaves at the start of a turn.
+        state = marks.directory(str(store.db_path()))
+        Path(state).mkdir(exist_ok=True)
+        wake_state.write(
+            state, str(setter.session_id), time.time(), wake_state.DAY, wake_state.LEFT
+        )
         try:
             with calls.bind(setter, "apply_work_item_changes"):
                 service.set_watch(conn, ref, {"on": "signal", "signal": "built"})
@@ -584,66 +607,213 @@ class _Scenario:
             ),
         }
 
-    def scripted(self) -> dict[str, dict]:
-        """A card with three watches on scripts: one the owner approved, which ran and waits for
-        its next run, one that waits for the owner's answer, with its question, and one that
-        broke. No file is read and nothing runs."""
+    def unblocked(self) -> dict[str, dict]:
+        """A blocked card its watch put back in the queue, its setter gone before it fired."""
 
-        ref = str(self.tool("create_work_item", space=SPACE, title="Scripted card")["reference"])
+        back = str(self.tool("create_work_item", space=SPACE, title="Unblocked card")["reference"])
+        setter = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CLAUDE_HOOK,
+            session_id="6f1c2a8e-0000-4000-8000-0000000000f6",
+            client="claude",
+        )
+        conn = store.connect()
+        try:
+            with calls.bind(setter, "apply_work_item_changes"):
+                service.set_watch(conn, back, {"on": "signal", "signal": "key-came"})
+                service.transition_work_item(
+                    conn,
+                    back,
+                    "blocked",
+                    reason="The `licence` key is late.",
+                    acceptance="assignment",
+                )
+            with calls.bind(calls.Identity(state=calls.UNCONFIRMED, source=calls.CLI), "signal"):
+                service.send_signal(conn, back, "key-came")
+            service.return_unseen(conn)
+            conn.commit()
+        finally:
+            conn.close()
+        return {
+            "card-came-back": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=back)}"
+            )
+        }
+
+    def left_waiting(self) -> dict[str, dict]:
+        """A ready card its holder left waiting for a signal, which the queue keeps, and a blocked
+        one the owner's answer put back in the queue, its asker gone before it came."""
+
+        left, answered = (
+            str(self.tool("create_work_item", space=SPACE, title=title)["reference"])
+            for title in ("Left waiting card", "Answered card")
+        )
+        holder = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CLAUDE_HOOK,
+            session_id="6f1c2a8e-0000-4000-8000-0000000000f7",
+            client="claude",
+        )
+        conn = store.connect()
+        try:
+            for ref in (left, answered):
+                service.transition_work_item(conn, ref, "ready", acceptance="assignment")
+            with calls.bind(holder, "apply_work_item_changes"):
+                service.claim_work_item(conn, left)
+                service.set_watch(conn, left, {"on": "signal", "signal": "key-came"})
+                service.claim_work_item(conn, left, release=True)
+                service.claim_work_item(conn, answered)
+                asked = requests.create(
+                    conn, answered, kind="question", prompt="Which licence?", fields=[TEXT]
+                )
+                service.transition_work_item(conn, answered, "blocked", reason="No licence.")
+                service.claim_work_item(conn, answered, release=True)
+            with calls.bind(calls.browser(), "answer"):
+                requests.resolve(
+                    conn,
+                    asked["request_id"],
+                    status="answered",
+                    expected_revision=asked["revision"],
+                    answers={TEXT["id"]: "MIT"},
+                )
+            service.return_unseen(conn)
+            conn.commit()
+        finally:
+            conn.close()
+        return {
+            name: self.http(f"/api/modules/planning/work-item?{self.scope(reference=ref)}")
+            for name, ref in (("card-left-waiting", left), ("card-answered", answered))
+        }
+
+    def others_finished(self) -> dict[str, dict]:
+        """A card whose watch on the other sessions fired: two finished, one waits for the owner
+        in the middle of its turn and one for others with its turn over.
+        What the sessions do is given, since it is read of the machine the test runs on."""
+
+        ref = str(self.tool("create_work_item", space=SPACE, title="Last card")["reference"])
+        setter = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CLAUDE_HOOK,
+            session_id="6f1c2a8e-0000-4000-8000-0000000000f8",
+            client="claude",
+        )
+        one, two, asks, expects = (
+            other_sessions.Session(f"6f1c2a8e-0000-4000-8000-0000000000e{number}", "claude")
+            for number in range(4)
+        )
+        waits = (
+            composed.wait(
+                "condition",
+                f"when {ref} comes to review",
+                condition=composed.watch(
+                    "state", f"when {ref} comes to review", reference=ref, state="review"
+                ).message(),
+            ),
+            composed.wait("owner", f"the owner's answer on {ref}", reference=ref),
+        )
+        others = [
+            other_sessions.Others(other_sessions.AT_WORK),
+            other_sessions.Others(
+                other_sessions.FINISHED,
+                (one, two),
+                (asks,),
+                (other_sessions.Expecting(expects, waits),),
+            ),
+        ]
+        conn = store.connect()
+        try:
+            with mock.patch.object(other_sessions, "read", side_effect=others):
+                with calls.bind(setter, "apply_work_item_changes"):
+                    service.set_watch(conn, ref, {"on": "sessions"})
+                with calls.bind(calls.valkama(), "watches"), service.marking(conn):
+                    service.sweep_watches(conn, limit=1)
+            conn.commit()
+        finally:
+            conn.close()
+        return {
+            "card-others-finished": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=ref)}"
+            ),
+        }
+
+    def circled(self) -> dict[str, dict]:
+        """A card brought back because it and the item it was put off until, which it blocks,
+        waited for each other, as a build that refused no circle let them."""
+
+        first, second = (
+            str(self.tool("create_work_item", space=SPACE, title=title)["reference"])
+            for title in ("Circled card", "Its other card")
+        )
+        conn = store.connect()
+        try:
+            with mock.patch.object(wait_circles, "refuse"):
+                service.link_work_items(conn, first, second, "blocks")
+                service.defer_work_item(conn, first, until=second, reason="After it")
+            with service.marking(conn):
+                service.break_circles(conn, limit=1)
+            conn.commit()
+        finally:
+            conn.close()
+        return {
+            "card-circled": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=first)}"
+            )
+        }
+
+    def carried_over(self) -> dict[str, dict]:
+        """A card with watches this build sets none of: one that waits for a script and two that
+        ended on one, as an earlier build left them, and one of a kind another build knows."""
+
+        ref = str(self.tool("create_work_item", space=SPACE, title="Carried card")["reference"])
         setter = calls.Identity(
             state=calls.CONFIRMED,
             source=calls.CLAUDE_HOOK,
             session_id="6f1c2a8e-0000-4000-8000-0000000000f7",
             client="claude",
         )
-        # The text as it was given: the folder and the programs are nowhere on this machine.
-        given = mock.patch.object(
-            service,
-            "_fix_script",
-            side_effect=lambda _conn, _item, argv, cwd: watch_scripts.Text(tuple(argv), cwd),
-        )
+        broke = "the script broke 3 times in a row: it exited 3"
+        script = {
+            "argv": ["C:\\tools\\one.exe", "--check"],
+            "cwd": "C:\\fixture",
+            "every_minutes": 15,
+            "timeout_seconds": 60,
+        }
         conn = store.connect()
         try:
-            with given:
-                with calls.bind(setter, "apply_work_item_changes"):
-                    one, two, three = (
-                        service.set_watch(
-                            conn,
-                            ref,
-                            {
-                                "on": "script",
-                                "argv": [f"C:\\tools\\{program}", "--check"],
-                                "cwd": "C:\\fixture",
-                            },
-                        )
-                        for program in ("one.exe", "two.exe", "three.exe")
-                    )
-                conn.commit()
-                self.http(
-                    "/api/planning/request/answer",
-                    {
-                        "id": one["run"]["request_id"],
-                        "answers": {"answer": "approve"},
-                        "expected_revision": 0,
-                    },
+            with calls.bind(setter, "apply_work_item_changes"):
+                ids = [
+                    str(service.set_watch(conn, ref, {"on": "signal", "signal": name})["watch_id"])
+                    for name in ("one", "two", "three", "four")
+                ]
+            for watch_id, condition, params, ended in (
+                (ids[0], "script", script, None),
+                (
+                    ids[1],
+                    "script",
+                    script,
+                    (broke, "script_broken", '{"failure":"exit","code":3,"errors":3}'),
+                ),
+                (ids[2], "script", script, ("the owner refused the script", None, None)),
+                (ids[3], "tide", {"port": "one"}, None),
+            ):
+                conn.execute(
+                    "UPDATE work_item_watches SET condition = ?, params = ? WHERE watch_id = ?",
+                    (condition, json.dumps(params), watch_id),
                 )
-            watch_scripts.ran(conn, one["watch_id"], watch_scripts.Run(1, None, "not yet"))
-            for _ in range(watch_scripts.MOST_ERRORS):
-                service.script_ran(conn, three["watch_id"], watch_scripts.Run(3, None, "no host"))
+                if ended is not None:
+                    conn.execute(
+                        "UPDATE work_item_watches SET state = 'expired', ended_at = since,"
+                        " outcome = ?, outcome_key = ?, outcome_values = ?, note = 'no host'"
+                        " WHERE watch_id = ?",
+                        (*ended, watch_id),
+                    )
             conn.commit()
         finally:
             conn.close()
-        question = self.http(
-            f"/api/modules/planning/request?{self.scope(id=two['run']['request_id'])}"
-        )
-        # The moment inside the sentence, which the normalizer reads only as a whole value.
-        asked = question["request"]
-        asked["prompt"] = asked["prompt"].replace(two["expires_at"], f"{_INSTANT}Z")
         return {
-            "card-watch-scripts": self.http(
+            "card-watches-carried": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=ref)}"
             ),
-            "request-watch-script": question,
         }
 
     def counted(self) -> dict[str, dict]:
@@ -667,6 +837,71 @@ class _Scenario:
             "card-returned-comments": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=answered)}"
             ),
+        }
+
+    def came_back(self) -> dict[str, dict]:
+        """The question about a task under an accepted goal, put off until a day that has come."""
+
+        goal = self.tool(
+            "create_work_item",
+            space=SPACE,
+            title="Goal with a task put off",
+            kind="goal",
+            acceptance="assignment",
+        )["reference"]
+        ref = str(
+            self.tool("create_work_item", space=SPACE, title="Put off card", parent=goal)[
+                "reference"
+            ]
+        )
+        self.tool(
+            "apply_work_item_changes",
+            id=ref,
+            defer={"until": "2098-01-01", "reason": "Waits for the day.", "then": "ask"},
+        )
+        conn = store.connect()
+        try:
+            with mock.patch.object(leases, "utc_now", lambda: datetime(2098, 1, 2, tzinfo=UTC)):
+                service.return_due(conn)
+            conn.commit()
+            (question,) = conn.execute(
+                "SELECT request_id FROM work_item_requests WHERE prompt_key = 'put_off_came'"
+                " ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()
+        finally:
+            conn.close()
+        return {
+            "request-put-off-came": self.http(
+                f"/api/modules/planning/request?{self.scope(id=question)}"
+            )
+        }
+
+    def put_off_asked(self) -> dict[str, dict]:
+        """The question about an accepted goal an agent puts off, where that is the owner's
+        to decide."""
+
+        goal = str(
+            self.tool(
+                "create_work_item",
+                space=SPACE,
+                title="Goal an agent puts off",
+                kind="goal",
+                acceptance="assignment",
+            )["reference"]
+        )
+        self.http(
+            "/api/planning/participation", {"space": SPACE, "key": "goal_defer", "value": "human"}
+        )
+        answer = self.tool(
+            "apply_work_item_changes",
+            id=goal,
+            defer={"until": "2099-01-01", "reason": "Waits for word.", "then": "ask"},
+        )
+        question = answer["waits_for_owner"]["question"]
+        return {
+            "request-put-off-asked": self.http(
+                f"/api/modules/planning/request?{self.scope(id=question)}"
+            )
         }
 
     def on_word(self) -> dict[str, dict]:
@@ -730,11 +965,32 @@ class _Scenario:
             "apply_work_item_changes", id=bug, checklist=[{"text": "Found", "done": True}, "Fix"]
         )
         self.tool("apply_work_item_changes", id=bug, convert={"to": "goal"})
+        self._at_one_moment(bug)
         return {
             "card-converted": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=bug)}"
             )
         }
+
+    @staticmethod
+    def _at_one_moment(goal: str) -> None:
+        """Give the history of a goal and of the work under it one moment. The store stamps
+        whole seconds, and which of them moved last is told by the number only within one: a
+        conversion that a second divides would answer another way."""
+
+        conn = store.connect()
+        try:
+            moved = read_model.item_row(conn, goal)["work_item_id"]
+            conn.execute(
+                "WITH family AS (SELECT work_item_id FROM work_items"
+                "  WHERE work_item_id = ?1 OR parent_id = ?1)"
+                " UPDATE work_item_events SET created_at = (SELECT MAX(created_at)"
+                "  FROM work_item_events WHERE work_item_id IN family) WHERE work_item_id IN family",
+                (moved,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
     def executor_card(self) -> dict:
         """A card whose claim, steps and agents each name an executor."""
@@ -1751,6 +2007,9 @@ class _Scenario:
                 },
                 "decisions": {key: list(names) for key, names in composed.DECISIONS.items()},
                 "watches": {key: list(names) for key, names in composed.WATCHES.items()},
+                "waits": {key: list(names) for key, names in composed.WAITS.items()},
+                "seen": {key: list(names) for key, names in composed.SEEN.items()},
+                "check_errors": {key: list(names) for key, names in composed.CHECK_ERRORS.items()},
                 "outcomes": {key: list(names) for key, names in composed.OUTCOMES.items()},
                 "outcome_acts": {key: list(names) for key, names in composed.OUTCOME_ACTS.items()},
                 "actions": {key: list(names) for key, names in composed.ACTIONS.items()},
@@ -1778,9 +2037,22 @@ class _Scenario:
             **reference_reads(self.http, self.root, PROJECT, ref, QUIET_SESSION),
             **self.at_work(),
             # A card of its own, after the reads of the whole store.
-            **self.scripted(),
+            **self.carried_over(),
+            **self.came_back(),
             # Two tasks agents estimated, after every read their numbers would move.
             **self.plan_facts(),
+            # A card of its own that came last, so it moves no number above.
+            **self.unblocked(),
+            # It sets the space's participation, which every read above reads.
+            **self.put_off_asked(),
+            # Under what that set, and with every number above taken.
+            **outside_reads_of(self.http, self.tool, self.scope()),
+            # Cards of their own, which nothing after them reads.
+            **self.others_finished(),
+            **self.circled(),
+            # Two cards of their own, last for the same reason.
+            **self.left_waiting(),
+            **script_reads(self.http, self.tool, self.scope()),
         }
 
     def at_work(self) -> dict[str, dict]:

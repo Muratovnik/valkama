@@ -727,10 +727,10 @@ class CancelListTests(Tree):
         self.assertEqual(([self.b], []), (x["cancelled_blockers"], x["waits_for"]))
         self.assertTrue(x["open"])
         y = service.get_work_item(self.conn, self.y)
-        self.assertEqual("triage", y["state"]["category"])
-        self.assertEqual(
-            {"because": "cancelled", "item": self.a},
-            {name: y["returned"][name] for name in ("because", "item")},
+        self.assertEqual("ready", y["state"]["category"])
+        self.assertIn(
+            f"cancelled {self.a}",
+            [event["detail"] for event in y["events"] if event["action"] == "returned"],
         )
 
     def test_the_deepest_go_first_so_each_stage_closes_with_nothing_open_under_it(self) -> None:

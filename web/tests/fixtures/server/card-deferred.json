@@ -102,7 +102,10 @@
             "author": "user",
             "session_id": null
           },
-          "reached_at": null
+          "reached_at": null,
+          "then": "work",
+          "when": null,
+          "comes_back": "triage"
         },
         "agents": [],
         "last_claim_executor": {

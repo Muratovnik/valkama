@@ -7,7 +7,8 @@
  * order. A row offers its labels to Tab only while it has focus.
  *
  * What a row's marks need beyond the item is the item it waits on, why nobody
- * works on it (`useWaitWords`), which its line under the title says, and the
+ * works on it (`useWaitWords`) or what a wait brought to it (`useOutcomeWords`),
+ * which its line under the title says, and the
  * width the marks read, which decides whether labels print: a row is drawn and
  * read for the find again where the list crosses such a width, not on every
  * pixel.
@@ -19,6 +20,7 @@ import { ROW_FACETS } from '@/widgets/work-item-views/utils/listRowWords.ts'
 
 import { drawMarks, drawWordCell } from '@/entities/work-item/components/drawMarks.ts'
 import { useMarkWords } from '@/entities/work-item/composables/useMarkWords.ts'
+import { useOutcomeWords } from '@/entities/work-item/composables/useOutcomeWords.ts'
 import { useWaitWords } from '@/entities/work-item/composables/useWaitWords.ts'
 import { leadMarks, markWidth, surfaceMarks } from '@/entities/work-item/utils/facets.ts'
 import type { FacetContext, FacetId, FacetMark } from '@/entities/work-item/utils/facets.ts'
@@ -44,6 +46,7 @@ interface ListRuns {
 export function useListRuns({ filter, items, links, live, narrow, onFilter, width }: ListRuns) {
   const words = useMarkWords()
   const waitWords = useWaitWords()
+  const outcomes = useOutcomeWords()
   const entered = ref<string>()
   const expanded = ref<string>()
   const labelsOf = (item: WorkItemBrief) => ({
@@ -61,6 +64,7 @@ export function useListRuns({ filter, items, links, live, narrow, onFilter, widt
       labelsExpanded: expanded.value === item.work_item_id,
       waitingOn: blockerApart(item, waiting.value.get(item.work_item_id) ?? null),
       waits: waitWords(item),
+      outcome: outcomes.newest(item),
       width: readWidth.value,
     }
   }

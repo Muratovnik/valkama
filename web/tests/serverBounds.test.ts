@@ -152,6 +152,9 @@ const putOff = (reason: string) => ({
   since: at,
   by: { author: 'user', session_id: null },
   reached_at: null,
+  then: 'work',
+  comes_back: 'ready',
+  when: null,
 })
 
 describe('a card', () => {

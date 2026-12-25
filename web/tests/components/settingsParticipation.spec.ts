@@ -109,6 +109,21 @@ describe('the Participation tab', () => {
     expect(checked(wrapper, 'set')).toEqual(['Default'])
   })
 
+  it('keeps one switch of the scripts agents registered, for every space alike', async () => {
+    const shared = mountTab({}, null)
+    await flushPromises()
+    const scripts = row(shared.wrapper, 'agent_scripts')
+    expect(scripts.text()).toContain('Scripts of agents')
+    expect(scripts.get('[role="switch"]').attributes('aria-checked')).toBe('true')
+    await scripts.get('[role="switch"]').trigger('click')
+    await flushPromises()
+    expect(shared.writes).toEqual([{ space: null, key: 'agent_scripts', value: 'off' }])
+    expect(scripts.text()).toContain('No script runs')
+    const space = mountTab({})
+    await flushPromises()
+    expect(space.wrapper.find('[data-participation-row="agent_scripts"]').exists()).toBe(false)
+  })
+
   it('previews changes and pins even matching rows only on apply', async () => {
     const { wrapper, writes, double } = mountTab({
       own: { '': { finding: 'agent', lease_quiet_days: 23 } },

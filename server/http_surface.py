@@ -47,7 +47,7 @@ from .alerts import readiness as alert_readiness
 from .alerts import settings as alert_settings
 from .analytics import api as analytics_api
 from .analytics import work_context
-from .commit_diff import read_changes
+from .commit_diff import GitTooSlowError, read_changes
 from .executions import api as execution_api
 from .executions import lifecycle as execution_lifecycle
 from .executions import service as execution_service
@@ -1897,10 +1897,13 @@ class Handler(BaseHTTPRequestHandler):
                     )
             else:
                 answer = show_commit(repository, revision)
-            body = json.dumps(answer, ensure_ascii=False)
-            self._send(200, body.encode("utf-8"), "application/json")
+        except GitTooSlowError as error:
+            # Nothing was wrong with what was asked: the reader may ask again.
+            self._send_json(503, {"error": str(error)})
         except ValueError as error:
-            self._send(400, str(error).encode("utf-8"), "text/plain")
+            self._send_json(400, {"error": str(error)})
+        else:
+            self._send_json(200, answer)
 
     def _send_session(self, session_id: str) -> None:
         session_store = self._open_store(read=True)
@@ -2440,6 +2443,7 @@ def serve_main(
         cleanup.callback(analytics_api.close)
         cleanup.callback(housekeeping.start_pulse(_report).stop)
         cleanup.callback(housekeeping.start_planning_sweep(_report).stop)
+        cleanup.callback(housekeeping.start_condition_checks(_report).stop)
         if primary:
             backups = housekeeping.start_backups(_report)
             if backups is not None:

@@ -6,7 +6,7 @@ from .store_identity import ownership
 
 # The hooks must check the store generation without importing the full service.
 # tests/test_hooks_statusline.py pins this against store.STORE_SCHEMA_VERSION.
-SCHEMA_VERSION = 36
+SCHEMA_VERSION = 37
 
 #: What the write-ahead log is cut back to once it has outgrown it. SQLite starts the
 #: log over after each checkpoint that finishes, about every 4 MB, but never shortens the
@@ -50,6 +50,7 @@ HISTORY = frozenset(
         "quota_alerts",
         "quota_samples",
         "quota_settings",
+        "registered_checks",
         "session_events",
         "sessions",
         "triage_marks",
@@ -64,8 +65,6 @@ HISTORY = frozenset(
         "usage_skill_windows",
         "usage_yields",
         "watch_runner",
-        "watch_script_runs",
-        "watch_scripts",
         "work_item_baselines",
         "work_item_check_receipts",
         "work_item_comments",
@@ -79,6 +78,7 @@ HISTORY = frozenset(
         "work_item_links",
         "work_item_projects",
         "work_item_refs",
+        "work_item_return_outcomes",
         "work_item_subscriptions",
         "work_item_waiting_notices",
         "work_item_watches",
@@ -158,8 +158,14 @@ def problem(
         ]:
             return "incompatible analytics_tunnel_reads"
         conn.execute("SELECT outcome_key, outcome_values FROM work_item_watches LIMIT 0")
-        if "watch_scripts" not in lacks:
-            conn.execute("SELECT script_hash FROM work_item_watches LIMIT 0")
+        if "registered_checks" not in lacks:
+            conn.execute(
+                "SELECT condition, params, seen, next_check_at FROM work_item_watches LIMIT 0"
+            )
+            conn.execute(
+                "SELECT condition, params, seen, then_action, accepted_basis"
+                " FROM work_item_deferrals LIMIT 0"
+            )
         if "work_item_requests" in tables:
             conn.execute("SELECT option_results FROM work_item_requests LIMIT 0")
         conn.execute(

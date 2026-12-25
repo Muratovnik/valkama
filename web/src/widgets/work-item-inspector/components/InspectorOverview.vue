@@ -56,8 +56,6 @@ const emit = defineEmits<{
   'refresh': []
   /** The move the outcome was asked for, now that it has one. */
   'resume': [move: StateMove]
-  /** The owner takes back the approval of the script a watch waits on. */
-  'revoke-script': [watchId: string]
   'tick': [itemId: string, done: boolean]
 }>()
 
@@ -395,7 +393,6 @@ defineExpose({
       :item="item"
       :writable="writable"
       @cancel="(watchId) => emit('cancel-watch', watchId)"
-      @revoke="(watchId) => emit('revoke-script', watchId)"
     />
     <InspectorDiscussion
       ref="discussion"

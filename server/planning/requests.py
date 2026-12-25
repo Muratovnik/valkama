@@ -38,6 +38,7 @@ from . import (
     calls,
     closing,
     composed,
+    conditions,
     consent,
     decisions,
     deferral,
@@ -57,7 +58,6 @@ from . import (
     states,
     store,
     waiting,
-    watch_scripts,
     words,
 )
 
@@ -1294,14 +1294,11 @@ def _purpose(row: sqlite3.Row) -> str | None:
     return purpose
 
 
-def _carries(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
+def _carries(row: sqlite3.Row) -> str | None:
     """What a question's answer carries out: its purpose, `action` for one a waiting write
     carries with none, `actions` for one whose options carry writes (`option_actions`),
-    `start_on_word` for a hold, whose answer lets the work start, `script` for one about a
-    script of a watch, and None for a question whose answer is only recorded."""
+    `start_on_word` for a hold, whose answer lets the work start, and None for a question whose answer is only recorded."""
 
-    if watch_scripts.asked_by(conn, str(row["request_id"])) is not None:
-        return "script"
     purpose = _purpose(row)
     if purpose is None and pending.of_request(row) is not None:
         return "action"
@@ -1425,7 +1422,7 @@ def _check_purpose(conn: sqlite3.Connection, row: sqlite3.Row, status: str) -> N
     or leave the owner without the question that was to reach them.
     """
 
-    purpose = _carries(conn, row)
+    purpose = _carries(row)
     if purpose is None:
         return
     if status == "declined":
@@ -1469,9 +1466,6 @@ def carry_out(
     `left_for_next_session`; None for a question with no purpose.
     """
 
-    script = watch_scripts.asked_by(conn, str(row["request_id"]))
-    if script is not None:
-        return _answer_script(conn, row, script, answers)
     action = pending.of_request(row)
     if action is not None:
         return _carry_action(conn, row, pending.get(conn, action), answers, note, author)
@@ -1597,23 +1591,6 @@ def _review_gone(conn: sqlite3.Connection, row: sqlite3.Row, item: sqlite3.Row) 
             " review question asked on it, so the answer moved nothing"
         )
     return None
-
-
-def _answer_script(
-    conn: sqlite3.Connection, row: sqlite3.Row, script_hash: str, answers: dict | None
-) -> str | Inapplicable:
-    """The owner's answer about a script of a watch (`service.script_answered`). Only the
-    option itself approves: an own variant, a note or anything else is refused."""
-
-    choices = (watch_scripts.APPROVE, watch_scripts.REFUSE)
-    given = None if answers is None else answers.get(watch_scripts.ANSWER_FIELD)
-    if given not in choices:
-        raise pending.own_variant(choices)
-    approve = given == watch_scripts.APPROVE
-    why = service.script_answered(conn, script_hash, str(row["work_item_id"]), approve=approve)
-    if why is not None:
-        return Inapplicable(why, pending.DROPPED)
-    return pending.CARRIED_OUT if approve else pending.DECLINED
 
 
 @dataclass(frozen=True)
@@ -1760,11 +1737,13 @@ DROPPED_NEXT = "Nothing: the owner dropped it when it came back."
 def _returned(
     conn: sqlite3.Connection, row: sqlite3.Row, answers: dict | None, note: str, author: str | None
 ) -> str | None:
-    """The owner's answer about put-off work whose condition came under accepted goals.
+    """The owner's answer about put-off work whose condition came and that they are asked
+    about.
 
     `do` moves it to its workflow's first ready state, accepted as a move there is, and
     holds a goal or stage it says to start on the owner's word (`start_word`);
-    `later` puts it off again until the answer's `until` (`service.defer_again`);
+    `later` puts it off again until the answer's `until`, when it asks again
+    (`service.defer_again`);
     `drop` cancels it, with the answer's `cancels` for a goal or stage with open work
     under it, writing a summary that keeps what it says was done. Valkama asked it,
     so nobody withdraws it: the write that takes the item out of deferred ends it.
@@ -1781,13 +1760,11 @@ def _returned(
         )
     identity = str(row["work_item_id"])
     item = read_model.item_by_id(conn, identity)
-    reference = read_model.reference(conn, item)
     if given == request_model.RETURN_LATER:
         service.defer_again(conn, identity, answers.get(request_model.RETURN_UNTIL))
         return "deferred"
     if given == request_model.RETURN_DO:
-        key = _first_state(conn, item, "ready")
-        service.transition_work_item(conn, reference, key, reason=_said(note, key), author=author)
+        _take_up(conn, item, note, author)
         start_word.follow_answer(conn, identity, answers, str(row["author"]))
         return "ready"
     _drop(
@@ -1800,6 +1777,26 @@ def _returned(
         then=DROPPED_NEXT,
     )
     return "cancelled"
+
+
+def _take_up(conn: sqlite3.Connection, item: sqlite3.Row, note: str, author: str | None) -> None:
+    """Move the item the owner answered `do` about to its workflow's first ready state.
+
+    The question offers `do` wherever the item stands, and one a workflow lets go nowhere is
+    asked about for that very reason, so a missing transition does not stand in the way of
+    the answer: the move is recorded as `overridden` then.
+    """
+
+    key = _first_state(conn, item, "ready")
+    category = "ready" if item["kind"] != model.CONTAINER_KIND else model.SERVICE_CATEGORY
+    service.transition_work_item(
+        conn,
+        read_model.reference(conn, item),
+        key,
+        reason=_said(note, key),
+        force=states.reachable(conn, item, category) is None,
+        author=author,
+    )
 
 
 def _drop(
@@ -1857,7 +1854,7 @@ def _goal(
     `do` accepts it, as the owner's, with the work in triage under it
     (`inherited`), and holds it when the answer says to start on the owner's word
     (`start_word`); `later` puts it off until the answer's `until`, the note its
-    reason when it fits; `drop` cancels it, with the answer's `cancels` for a goal
+    reason when it fits, and asks again then; `drop` cancels it, with the answer's `cancels` for a goal
     with open work under it.
     """
 
@@ -1865,8 +1862,7 @@ def _goal(
     reference = read_model.reference(conn, item)
     given = answers.get(request_model.REVIEW_ANSWER)
     if given == request_model.RETURN_DO:
-        key = _first_state(conn, item, "ready")
-        service.transition_work_item(conn, reference, key, reason=_said(note, key), author=author)
+        _take_up(conn, item, note, author)
         start_word.follow_answer(conn, action.work_item_id, answers, str(row["author"]))
     elif given == request_model.RETURN_LATER:
         service.defer_work_item(
@@ -1874,6 +1870,7 @@ def _goal(
             reference,
             until=answers.get(request_model.RETURN_UNTIL),
             reason=note if note and len(note) <= service.PUT_OFF_REASON_LIMIT else GOAL_LATER,
+            then=deferral.ASK,
             author=author,
         )
     else:
@@ -1923,7 +1920,7 @@ def _task(
     triage to another state (an action of kind `transition`), to that state with the
     reason and what to check the agent sent; a moved one is moved there now,
     accepted from triage the same way. `later` puts it off under the goal until the
-    answer's `until`, a moved one moved there first. `out` takes a task lying there out
+    answer's `until`, when it asks again, a moved one moved there first. `out` takes a task lying there out
     of the goal to triage (`split.move_out`), linked as discovered from the goal, and
     leaves a moved one where it was. `drop` cancels it, as `owner: not needed`.
     """
@@ -1945,14 +1942,14 @@ def _task(
             author=author,
         )
     elif given == request_model.RETURN_DO and not moving:
-        key = _first_state(conn, item, "ready")
-        service.transition_work_item(conn, reference, key, reason=_said(note, key), author=author)
+        _take_up(conn, item, note, author)
     elif given == request_model.RETURN_LATER:
         service.defer_work_item(
             conn,
             reference,
             until=answers.get(request_model.RETURN_UNTIL),
             reason=note if note and len(note) <= service.PUT_OFF_REASON_LIMIT else GOAL_LATER,
+            then=deferral.ASK,
             author=author,
         )
     elif given == request_model.TASK_OUT and not moving:
@@ -2128,7 +2125,8 @@ def _put_off(
 ) -> None:
     """The owner's answer about an accepted goal or stage an agent puts off: `do` keeps it
     accepted as it is; `later` puts it off until the answer's `until`, or the agent's when
-    the answer names none, with the agent's reason; `drop` cancels it, with the answer's
+    the answer names none, with the agent's reason and what the agent chose to be done
+    then; `drop` cancels it, with the answer's
     `cancels` for one with open work under it."""
 
     given = answers.get(request_model.REVIEW_ANSWER)
@@ -2137,11 +2135,17 @@ def _put_off(
     item = read_model.item_by_id(conn, action.work_item_id)
     reference = read_model.reference(conn, item)
     if given == request_model.RETURN_LATER:
+        named = answers.get(request_model.RETURN_UNTIL)
         service.defer_work_item(
             conn,
             reference,
-            until=answers.get(request_model.RETURN_UNTIL) or action.params["until"],
+            until=named or action.params["until"],
             reason=action.params["reason"],
+            then=action.params.get("then"),
+            # It stands with the agent's until: an until of the owner's own replaces both.
+            when=None
+            if named not in (None, action.params["until"])
+            else conditions.Stated.of(action.params.get("when")),
             author=author,
         )
         return
@@ -2217,7 +2221,7 @@ def change(
         if row["revision"] != expected_revision:
             raise model.RevisionConflictError(expected_revision, row["revision"])
         _check_closer(conn, row, "answered")
-        purpose = _carries(conn, row)
+        purpose = _carries(row)
         if purpose is not None:
             raise model.PlanningError(
                 f"[purpose] this question carried out its answer ({purpose}) when it was"

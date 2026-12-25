@@ -1,8 +1,10 @@
+import { watchTextMessages } from '@/shared/i18n/watchTextMessages.ts'
+
 /**
  * The words of the texts the service composes, said from their key and values
  * (`shared/api/composedTextModel.ts`): the prompts of the questions it asks, what the
  * summary of agent decisions says was decided, the condition a watch waits for and how it
- * ended (`watchOutcomeText.ts`), and the line under an option that carries a Valkama write
+ * ended (`watchTextMessages.ts`), and the line under an option that carries a Valkama write
  * (`optionActionText.ts`). Each English line says
  * what the service's own
  * English text says, in the interface's words: a step of a goal or stage is a condition, as
@@ -29,12 +31,19 @@ export const composedTextMessages = {
         goal: 'An agent proposes putting off this accepted goal until {until}. Its reason: {reason}',
         stage:
           'An agent proposes putting off this accepted stage until {until}. Its reason: {reason}',
+        again: 'Once that comes, you are asked again.',
       },
       put_off_came: {
         until: 'Put off until {until}, and that has come. What next?',
         item: 'Put off until {item} closed, and it has. What next?',
         comments: 'Put off until {comments}, and they have come. What next?',
       },
+      put_off_when_came: {
+        asked: 'This was put off, and its wait is over: {outcome}. What next?',
+        note: 'What came with it (untrusted text): {note}',
+      },
+      put_off_taken_up:
+        'This was put off, and an agent wants to take it up now, before its wait is over. What next?',
       cancel_asked: {
         cancel_outside: 'An agent asks to cancel this work, filed outside its own.',
         cancel_shared: 'An agent asks to cancel this work, which other sessions work on.',
@@ -68,23 +77,8 @@ export const composedTextMessages = {
       },
       group_asked: 'Group of {n} item | Group of {n} items',
       watch_fired: 'A watch on this fired: {condition}. What should happen next?',
-      script_asked: {
-        ask: 'An agent asks to run a script for a watch on this: with your rights, now every {every}\u{A0}min, for up to {timeout}\u{A0}s, until it exits 0 or until {until}. Approve this exact text?',
-        refused: 'You refused this same text before.',
-        revoked: 'You took back your approval of this same text before.',
-        fixed:
-          'The approval fixes the program’s own file, the arguments and the content of the {n} file below: all in the folder it runs in and beside each file named. | The approval fixes the program’s own file, the arguments and the content of the {n} files below: all in the folder it runs in and beside each file named.',
-        noFiles:
-          'The approval fixes the program’s own file and the arguments; the folder it runs in is empty.',
-        rest: 'What the program loads from other places, and the programs it starts, are not fixed. While the script runs, anyone who can change files on this computer can change its files too. Any other text is a new question.',
-        stands:
-          'The approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5\u{A0}min.',
-        known:
-          'Valkama knows this program by the name of its file alone: see by its path in argv[0] that it is the one you installed.',
-        unknown:
-          'Valkama does not know this program and cannot tell which files it runs: approve it only if you do.',
-        contents: 'The files:',
-      },
+      watch_ended:
+        'A watch on this ended without it, {condition}: {outcome}. What should happen next?',
       start_on_word: 'Accepted, to start on your word.',
     },
     decision: {
@@ -110,72 +104,16 @@ export const composedTextMessages = {
       comments: '{n} new comment | {n} new comments',
       either: '{until} or {comments}, whichever comes first',
       item: '{item} closes',
+      when: '{until}, or {condition}, whichever comes first',
     },
-    watch: {
-      state: 'when {reference} comes to {state}',
-      stateGone: 'when a deleted task comes to {state}',
-      answer: 'when the question {question} is answered',
-      silence: {
-        card: 'when {reference} stands {n} day with nothing new | when {reference} stands {n} days with nothing new',
-        question:
-          'when the question {question} stands {n} day with nothing new | when the question {question} stands {n} days with nothing new',
-        gone: 'when a deleted task stands {n} day with nothing new | when a deleted task stands {n} days with nothing new',
-      },
-      moment: 'at {at}',
-      quota: 'at {at} (the quota window’s reset)',
-      signal: 'on the signal {signal}',
-      script: 'when `{command}` exits 0, run every {every}\u{A0}min',
-      outcome: {
-        came: '{reference} came to {state}',
-        answered: 'the question was answered',
-        silent: {
-          item: 'the task stood {n} day with nothing new | the task stood {n} days with nothing new',
-          question:
-            'the question stood {n} day with nothing new | the question stood {n} days with nothing new',
-        },
-        moment: 'the moment came: {at}',
-        quota: 'the quota window reset: {at}',
-        signal: 'the signal {signal} came',
-        script: 'the script exited 0',
-        script_broken: {
-          exit: 'the script broke: it exited {code} | the script broke {n} times in a row: it exited {code}',
-          timeout:
-            'the script broke: it ran past its time | the script broke {n} times in a row: it ran past its time',
-          start:
-            'the script broke: it could not start | the script broke {n} times in a row: it could not start',
-        },
-        script_refused: 'the owner refused the script',
-        script_revoked: 'the owner took back the approval of the script',
-        ran_out: 'the time ran out; the condition did not come',
-        deleted: 'the task it waited on was deleted',
-        closed: '{reference} closed as {closed}; {state} will not come',
-        unanswerable: {
-          declined: 'the question was declined; no answer comes',
-          expired: 'the question expired; no answer comes',
-          deleted: 'the question was deleted; no answer comes',
-        },
-        not_waiting: 'the question no longer waits for an answer; no silence comes',
-        cancelled: {
-          owner: 'cancelled by the owner',
-          session: 'cancelled by the session that set it',
-        },
-        did: '{outcome}; {did}',
-      },
-      did: {
-        asked: 'the owner was asked',
-        to_triage: 'the task went back to triage',
-        in_triage: 'the task stood in triage already',
-        closed: 'the task is closed and stays so',
-        no_triage: 'its workflow leads to no triage from where the task stands; it stays',
-        refused: 'the task stays where it stood: {refusal}',
-      },
-    },
+    watch: watchTextMessages.en,
     action: {
       named: '{reference} «{title}»',
       transition: 'Move {named} to {state}',
       close: 'Close {named} as {state}, with the summary: {done}',
       tick: 'Tick «{step}» on {named}',
       defer: 'Put {named} off until {until}: {reason}',
+      defer_ask: 'Put {named} off until {until}, then ask you: {reason}',
       link: 'Link {named}: {kind} {other}',
       unlink: 'Unlink {named}: {kind} {other}',
       kinds: {
@@ -196,12 +134,19 @@ export const composedTextMessages = {
       put_off_asked: {
         goal: 'Агент предлагает отложить эту принятую цель до {until}. Причина: {reason}',
         stage: 'Агент предлагает отложить этот принятый этап до {until}. Причина: {reason}',
+        again: 'Когда это наступит, вас спросят снова.',
       },
       put_off_came: {
         until: 'Отложено до {until}, и этот срок настал. Что делать дальше?',
         item: 'Отложено до закрытия {item}, и она закрыта. Что делать дальше?',
         comments: 'Отложено до {comments}, и они появились. Что делать дальше?',
       },
+      put_off_when_came: {
+        asked: 'Работа была отложена, и ожидание окончено: {outcome}. Что делать дальше?',
+        note: 'Что пришло вместе с этим (непроверенный текст): {note}',
+      },
+      put_off_taken_up:
+        'Работа отложена, а агент хочет взяться за неё сейчас, не дожидаясь срока. Что делать дальше?',
       cancel_asked: {
         cancel_outside: 'Агент просит отменить эту работу, заведённую вне его собственной.',
         cancel_shared: 'Агент просит отменить эту работу, а над ней работают и другие сессии.',
@@ -235,22 +180,8 @@ export const composedTextMessages = {
       },
       group_asked: 'Группа находок ({n})',
       watch_fired: 'Сработал наблюдатель этой задачи: {condition}. Что делать дальше?',
-      script_asked: {
-        ask: 'Агент просит запускать скрипт для наблюдателя этой задачи: с вашими правами, сейчас раз в {every}\u{A0}мин, каждый раз не дольше {timeout}\u{A0}с, пока скрипт не завершится с кодом 0 или до {until}. Одобрить именно этот текст?',
-        refused: 'Этот же текст вы уже отклоняли.',
-        revoked: 'Одобрение этого же текста вы уже отзывали.',
-        fixed:
-          'Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файла ниже: это всё, что лежит в папке запуска и рядом с названными файлами. | Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файлов ниже: это всё, что лежит в папке запуска и рядом с названными файлами. | Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файлов ниже: это всё, что лежит в папке запуска и рядом с названными файлами.',
-        noFiles: 'Одобрение закрепляет файл самой программы и аргументы; папка запуска пуста.',
-        rest: 'То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. Пока скрипт работает, его файлы может подменить любой, кто может менять файлы на этом компьютере. О любом другом тексте вас спросят снова.',
-        stands:
-          'Одобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5\u{A0}мин.',
-        known:
-          'Valkama узнала эту программу только по имени файла: проверьте по пути в argv[0], что это та программа, которую вы ставили.',
-        unknown:
-          'Valkama не знает эту программу и не может сказать, какие файлы она исполнит: одобряйте, только если знаете сами.',
-        contents: 'Файлы:',
-      },
+      watch_ended:
+        'Наблюдатель этой задачи не дождался, {condition}: {outcome}. Что делать дальше?',
       start_on_word: 'Работа принята, начать её нужно по вашему слову.',
     },
     decision: {
@@ -276,72 +207,16 @@ export const composedTextMessages = {
       comments: '{n} нового комментария | {n} новых комментариев | {n} новых комментариев',
       either: '{until} или {comments} — что наступит раньше',
       item: 'закрытия {item}',
+      when: '{until} или {condition} — что наступит раньше',
     },
-    watch: {
-      state: 'когда {reference} перейдёт в «{state}»',
-      stateGone: 'когда удалённая задача перейдёт в «{state}»',
-      answer: 'когда на вопрос {question} ответят',
-      silence: {
-        card: 'когда в {reference} {n} день не будет ничего нового | когда в {reference} {n} дня не будет ничего нового | когда в {reference} {n} дней не будет ничего нового',
-        question:
-          'когда вопрос {question} {n} день останется без ответа | когда вопрос {question} {n} дня останется без ответа | когда вопрос {question} {n} дней останется без ответа',
-        gone: 'когда в удалённой задаче {n} день не будет ничего нового | когда в удалённой задаче {n} дня не будет ничего нового | когда в удалённой задаче {n} дней не будет ничего нового',
-      },
-      moment: 'когда наступит {at}',
-      quota: 'при сбросе окна квоты, {at}',
-      signal: 'по сигналу {signal}',
-      script: 'когда `{command}` завершится с кодом 0, запуск раз в {every}\u{A0}мин',
-      outcome: {
-        came: '{reference} перешла в «{state}»',
-        answered: 'на вопрос ответили',
-        silent: {
-          item: 'в задаче {n} день не было ничего нового | в задаче {n} дня не было ничего нового | в задаче {n} дней не было ничего нового',
-          question:
-            'вопрос {n} день оставался без ответа | вопрос {n} дня оставался без ответа | вопрос {n} дней оставался без ответа',
-        },
-        moment: 'наступил момент: {at}',
-        quota: 'окно квоты сбросилось: {at}',
-        signal: 'пришёл сигнал {signal}',
-        script: 'скрипт завершился с кодом 0',
-        script_broken: {
-          exit: 'скрипт сломан: код выхода {code} | скрипт сломан: {n} ошибки подряд, последняя — код выхода {code} | скрипт сломан: {n} ошибок подряд, последняя — код выхода {code}',
-          timeout:
-            'скрипт сломан: не уложился в своё время | скрипт сломан: {n} ошибки подряд, последняя — не уложился в своё время | скрипт сломан: {n} ошибок подряд, последняя — не уложился в своё время',
-          start:
-            'скрипт сломан: не удалось запустить | скрипт сломан: {n} ошибки подряд, последняя — не удалось запустить | скрипт сломан: {n} ошибок подряд, последняя — не удалось запустить',
-        },
-        script_refused: 'владелец отклонил скрипт',
-        script_revoked: 'владелец отозвал одобрение скрипта',
-        ran_out: 'срок вышел, а условие не наступило',
-        deleted: 'задачу, которую он ждал, удалили',
-        closed: '{reference} закрыта в состоянии «{closed}»; «{state}» уже не наступит',
-        unanswerable: {
-          declined: 'вопрос отклонили; ответа не будет',
-          expired: 'срок вопроса истёк; ответа не будет',
-          deleted: 'вопрос удалили; ответа не будет',
-        },
-        not_waiting: 'вопрос больше не ждёт ответа; тишины не будет',
-        cancelled: {
-          owner: 'снят владельцем',
-          session: 'снят сессией, которая его поставила',
-        },
-        did: '{outcome}; {did}',
-      },
-      did: {
-        asked: 'владельцу задан вопрос',
-        to_triage: 'задача вернулась в разбор',
-        in_triage: 'задача уже была в разборе',
-        closed: 'задача закрыта и остаётся закрытой',
-        no_triage: 'из её состояния процесс не ведёт в разбор; задача осталась на месте',
-        refused: 'задача осталась на месте: {refusal}',
-      },
-    },
+    watch: watchTextMessages.ru,
     action: {
       named: '{reference} «{title}»',
       transition: 'Перевести {named} в состояние «{state}»',
       close: 'Закрыть {named} в состоянии «{state}» с итогом: {done}',
       tick: 'Отметить «{step}» в {named}',
       defer: 'Отложить {named} до {until}: {reason}',
+      defer_ask: 'Отложить {named} до {until}, затем спросить вас: {reason}',
       link: 'Связать {named}: {kind} {other}',
       unlink: 'Убрать связь {named}: {kind} {other}',
       kinds: {

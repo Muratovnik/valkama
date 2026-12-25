@@ -49,36 +49,31 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   'backgroundApi.ts': {
     iconSchema: ['*'],
   },
-  'composedTextModel.ts': {
-    listed: ['*'],
+  'composedMessage.ts': {
     message: [
       'answer',
       'at',
       'cancelled',
       'changes',
       'closed',
-      'comments',
-      'condition',
       'goal',
       'hidden',
-      'item',
-      'kind',
       'labels',
       'moved_out',
       'objections',
       'point',
       'quota',
-      'reason',
       'refusal',
       'removed',
       'rewritten',
       'sessions_asked',
-      'state',
-      'status',
       'steps',
       'summary',
       'unanswered',
     ],
+  },
+  'composedTextModel.ts': {
+    listed: ['*'],
     promptMessageSchema: ['*'],
     whatMessageSchema: ['*'],
   },
@@ -143,10 +138,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   },
   'operatingScope.ts': {
     validateOperatingScope: ['project_ref'],
-  },
-  'optionActionModel.ts': {
-    line: ['until'],
-    optionActionSchema: ['until'],
   },
   'planningChainApi.ts': {
     edgeSchema: ['*'],

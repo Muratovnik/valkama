@@ -43,12 +43,17 @@ export const doctorLoginMessages = {
     },
     'watch-runner-on': {
       title: 'Watch runner — On',
-      detail: 'Runs the approved scripts of watches ({scripts}).',
+      detail: 'Runs scripts for the conditions that wait for one ({scripts}).',
     },
     'watch-runner-stopped': {
       title: 'Watch runner — Stopped',
-      detail: 'The approved scripts of watches ({scripts}) do not run.',
-      fix: 'Start it now and at every login with the command below.',
+      detail: 'Conditions wait for a script, and none runs ({scripts}).',
+      fix: 'Valkama starts it by itself. If it stays stopped, the command below says why it ends.',
+    },
+    'conditions-broken': {
+      title: 'Conditions work waits for — Failing',
+      detail: 'Valkama fails to read or carry out what these wait for ({count}): {references}.',
+      fix: 'It tries again by itself and tells whoever waits after a day. If the error stays, update Valkama.',
     },
     'autostart-on': {
       title: 'Start at login — On',
@@ -104,12 +109,18 @@ export const doctorLoginMessages = {
     },
     'watch-runner-on': {
       title: 'Исполнитель скриптов — Включён',
-      detail: 'Запускает одобренные скрипты наблюдателей ({scripts}).',
+      detail: 'Запускает скрипты для условий, которые их ждут ({scripts}).',
     },
     'watch-runner-stopped': {
       title: 'Исполнитель скриптов — Остановлен',
-      detail: 'Одобренные скрипты наблюдателей ({scripts}) не запускаются.',
-      fix: 'Запустите его командой ниже: он начнёт работу сейчас и будет запускаться при каждом входе.',
+      detail: 'Условия ждут скриптов, а они не запускаются ({scripts}).',
+      fix: 'Valkama запускает его сама. Если он не работает долго, команда ниже покажет причину.',
+    },
+    'conditions-broken': {
+      title: 'Условия, которых ждут задачи — Сбой',
+      detail:
+        'Valkama не может проверить или выполнить то, чего ждут задачи ({count}): {references}.',
+      fix: 'Она пробует снова сама и через сутки сообщит тому, кто ждёт. Если сбой не проходит, обновите Valkama.',
     },
     'autostart-on': {
       title: 'Запуск при входе — Включён',

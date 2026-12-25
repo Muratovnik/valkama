@@ -24,8 +24,8 @@ const REFERENCE = /^[A-Z][A-Z\d]{1,7}-[1-9]\d{0,8}$/u
 const BASES = new Set(['owner', 'assignment', 'inherited', 'label_rule', 'agent', 'migrated'])
 const KINDS = new Set(['task', 'bug', 'improvement', 'goal', 'stage'])
 const CAME = new Set(['completed', 'cancelled', 'deleted'])
-/** The note of a move back to triage a watch's firing made, naming the watch by its id. */
-const WATCH_FIRED = /^a watch fired: [0-9a-f-]{36}$/u
+/** The note of a move the end of a watch made, naming the watch by its id. */
+const WATCH_NOTE = /^a watch (fired|ended): [0-9a-f-]{36}$/u
 
 /** Words with who asked for the move after them, where a note named one. */
 function withAsker(said: string, asker: string, t: CountedTranslate) {
@@ -141,7 +141,8 @@ export function serviceNoteWords(note: string, t: CountedTranslate): string | nu
 function moveWords(note: string, t: CountedTranslate): string | null {
   const own = MOVE_NOTES.get(note)
   if (own) return t(`history.event.${own}`)
-  if (WATCH_FIRED.test(note)) return t('history.event.watchFired')
+  const [, how] = WATCH_NOTE.exec(note) ?? []
+  if (how) return t(how === 'fired' ? 'history.event.watchFired' : 'history.event.watchEnded')
   const [, kind = ''] = /^converted from an? ([a-z]+)$/u.exec(note) ?? []
   if (KINDS.has(kind)) return t('history.event.convertedFrom', { kind: t(`workItem.kind.${kind}`) })
   const [, said = '', reference = ''] = BY_REFERENCE.exec(note) ?? []
@@ -162,6 +163,8 @@ export function returnedWords(detail: string, t: CountedTranslate, day: (value: 
   if (because === 'date') return t('history.event.cameDay', { date: day(what) })
   if (because === 'comments' && /^[1-9]\d*$/u.test(what))
     return t('history.event.cameComments', { n: Number(what) }, Number(what))
+  // A condition Valkama checked: what came, in the words the server recorded it.
+  if (detail.startsWith('condition ')) return detail.slice('condition '.length)
   if (CAME.has(because) && REFERENCE.test(what))
     return t(`history.event.cameCard.${because}`, { reference: what })
   return detail

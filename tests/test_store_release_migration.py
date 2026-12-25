@@ -13,6 +13,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -34,6 +35,7 @@ from tests import schema17, schema25, schema30
 from tests.test_store_schema_pin import declaration_digest
 
 DAY = "2030-03-04"
+FIXTURES = Path(__file__).parent / "fixtures"
 #: The declaration schema 35 was pinned to (`test_store_schema_pin`), its last build's word.
 SCHEMA_35_DIGEST = "0d8ff1d972e88d72511cc8a1e1af252246dc3cf570ddaa437f0d5b3a4ed95697"
 
@@ -132,7 +134,7 @@ class ReleaseMigrationTests(unittest.TestCase):
                 "named-estimates",
                 "closing-indexes",
                 "quota-sources",
-                "watch-scripts",
+                "conditions",
             ],
             list(steps),
         )
@@ -168,10 +170,8 @@ class ReleaseMigrationTests(unittest.TestCase):
             {"columns": ["work_item_requests.option_results"], "events": "widened"},
             steps["option-results"]["result"],
         )
-        self.assertEqual(
-            {"columns": ["work_item_watches.outcome_key", "work_item_watches.outcome_values"]},
-            steps["watch-outcomes"]["result"],
-        )
+        # The watches' step made the table whole, so nothing is left for the later ones.
+        self.assertFalse(steps["watch-outcomes"]["needed"])
         self.assertEqual([(store.STORE_SCHEMA_VERSION,)], self.read("PRAGMA user_version"))
         self.assertEqual(
             {"counts": 1},
@@ -533,7 +533,7 @@ class Release32MigrationTests(unittest.TestCase):
 
     def test_schema_33_preserves_watch_and_answer_history_after_rollback_and_retry(self) -> None:
         preview = os.path.join(self.home, "preview.sqlite3")
-        fixture = Path(__file__).parent / "fixtures" / "store-schema-33.sql"
+        fixture = FIXTURES / "store-schema-33.sql"
         schema25.build(preview, fixture=fixture, version=33)
         self.seed(preview)
         result = '[{"status":"applied","option_id":"one"}]'
@@ -584,7 +584,7 @@ class Release32MigrationTests(unittest.TestCase):
                 "named-estimates",
                 "closing-indexes",
                 "quota-sources",
-                "watch-scripts",
+                "conditions",
             },
             {s["name"] for s in report["steps"] if s["needed"] and s["name"] != "rows-before"},
         )
@@ -610,7 +610,7 @@ class Release32MigrationTests(unittest.TestCase):
         path = os.path.join(self.home, "discussion.sqlite3")
         # Schema 34 added three tables and the call indexes to the preview.
         # Pin the complete source declaration independently of this build.
-        fixture = Path(__file__).parent / "fixtures" / "store-schema-33.sql"
+        fixture = FIXTURES / "store-schema-33.sql"
         schema25.build(path, fixture=fixture, version=34)
         with contextlib.closing(sqlite3.connect(path)) as conn:
             for step in (store.CHECK_RECEIPTS, store.DESCRIPTION_VERSIONS, store.MCP_ACTIVITY):
@@ -709,7 +709,7 @@ class Release32MigrationTests(unittest.TestCase):
     def schema_35_store(self) -> str:
         path = os.path.join(self.home, "schema-35.sqlite3")
         Path(path).unlink(missing_ok=True)
-        fixture = Path(__file__).parent / "fixtures" / "store-schema-35.sql"
+        fixture = FIXTURES / "store-schema-35.sql"
         schema25.build(path, fixture=fixture, version=35)
         self.seed(path)
         with contextlib.closing(sqlite3.connect(path)) as conn:
@@ -773,13 +773,20 @@ class Release32MigrationTests(unittest.TestCase):
                 "named-estimates",
                 "closing-indexes",
                 "quota-sources",
-                "watch-scripts",
+                "conditions",
             ],
             [step["name"] for step in report["steps"] if step["needed"]],
         )
         self.assertEqual(before, rows(path))
-        # The watches' table is built again: every column as it was, and no script on any.
-        self.assertEqual([{**watch, "script_hash": None} for watch in waiting], watches())
+        # The watches' table is built again: a signal is a parameter, the rest is as it was.
+        now = watches()
+        self.assertEqual(
+            [("signal", {"signal": "go"}), ("signal", {"signal": "no"})],
+            [(watch["condition"], json.loads(str(watch["params"]))) for watch in now],
+        )
+        for former_row, row in zip(waiting, now, strict=True):
+            kept = former_row.keys() & row.keys()
+            self.assertEqual({k: former_row[k] for k in kept}, {k: row[k] for k in kept})
         restored = path + "-restored"
         shutil.copyfile(report["recovery_point"], restored)
         self.assertEqual("3.2 at schema 35", store.store_generation(restored))
@@ -1023,7 +1030,7 @@ class Release32MigrationTests(unittest.TestCase):
                 "named-estimates",
                 "closing-indexes",
                 "quota-sources",
-                "watch-scripts",
+                "conditions",
             ],
             [step["name"] for step in report["steps"]],
         )
@@ -1086,25 +1093,17 @@ class Release32MigrationTests(unittest.TestCase):
         )
         conn.rollback()
 
-    def test_the_migration_adds_the_composed_outcome_of_a_watch(self) -> None:
-        """The watches' step creates the table without the outcome's columns and the outcome's
-        step appends the key and values, which the store then holds together."""
-
-        report = store.migrate_release_3_2()
-
-        [step] = [step for step in report["steps"] if step["name"] == "watch-outcomes"]
-        self.assertEqual(
-            {"columns": ["work_item_watches.outcome_key", "work_item_watches.outcome_values"]},
-            step["result"],
-        )
-        self.assertTrue(all(check["passed"] for check in report["postconditions"]))
+    def test_a_watch_added_by_the_migration_holds_its_outcome_s_key_and_values_together(
+        self,
+    ) -> None:
+        store.migrate_release_3_2()
         conn = store.connect()
         self.addCleanup(conn.close)
         watch = (
-            "INSERT INTO work_item_watches(watch_id, work_item_id, condition, signal, action,"
+            "INSERT INTO work_item_watches(watch_id, work_item_id, condition, params, action,"
             " wakes, session_id, since, expires_at, state, ended_at, outcome, outcome_key,"
-            " outcome_values) VALUES(?, 'i1', 'signal', 'go', 'wake', 'all', 's', 't', 't',"
-            " 'expired', 't', 'the time ran out; the condition did not come', ?, ?)"
+            """ outcome_values) VALUES(?, 'i1', 'signal', '{"signal":"go"}', 'wake', 'all', 's',"""
+            " 't', 't', 'expired', 't', 'the time ran out; the condition did not come', ?, ?)"
         )
         conn.execute("PRAGMA foreign_keys = OFF")
         conn.execute(watch, ("w1", "ran_out", "{}"))
@@ -1117,7 +1116,13 @@ class Release32MigrationTests(unittest.TestCase):
         no key, so the interface shows it as its text; a second run adds nothing."""
 
         with contextlib.closing(sqlite3.connect(":memory:")) as conn:
-            conn.execute(planning_store.WATCHES_WITHOUT_OUTCOMES)
+            [watches] = [
+                statement
+                for statement in schema25.statements(FIXTURES / "store-schema-33.sql")
+                if statement.startswith("CREATE TABLE work_item_watches")
+            ]
+            # As the first builds of schema 33 declared it: without the outcome's columns.
+            conn.execute(re.sub(r"\n +outcome_(key|values) [^\n]*", "", watches))
             conn.execute(
                 "INSERT INTO work_item_watches(watch_id, work_item_id, condition, signal, action,"
                 " wakes, session_id, since, expires_at, state, ended_at, outcome) VALUES"

@@ -150,6 +150,11 @@ POLL_SECONDS = 2.0
 SLOW_POLL_SECONDS = 10.0
 SLOW_AFTER_SECONDS = 600.0
 GRACE_SECONDS = 30.0
+#: How long a watcher that cannot read the store any more, with no release to go on with,
+#: looks for one before it says so to a session that waits for a condition.
+STRANDED_SECONDS = 600.0
+#: How long a watcher that takes an old one's place waits for it to leave: past its pause.
+RENEWAL_SECONDS = 25.0
 #: How much one notice says: the newest events, and a bound on the whole text, which a
 #: client may set lower. Codex keeps a hook's text whole up to about 2 500 tokens and
 #: no documentation says how many a Cyrillic character costs, so its bound holds at
@@ -163,6 +168,12 @@ LEFT_WAITING = "words left for whoever takes work here:"
 #: out, or a folded line.
 READ_THE_REST = (
     "Some of this was cut or left out: read the rest with get_work_item, parts comments and events."
+)
+#: What wakes a session whose wait can no longer be followed.
+STRANDED = (
+    "Valkama notice, not an error: Valkama was updated, and the process that waited to wake this"
+    " session cannot read its store any more. What you wait for still stands on its items, with"
+    " whatever came since. Read those items now: this turn's end starts a new wait."
 )
 MOST_TITLE = 80
 #: The most items of one session read in one pass.
@@ -183,6 +194,9 @@ STALE_SECONDS = 86400.0
 
 _LOCK_ATTEMPTS = 25
 _LOCK_PAUSE = 0.02
+#: A reader of the card asks whether a watcher holds its lock by taking it for a moment
+#: (`planning.wakes`), so a watcher that starts asks more than once.
+WATCH_LOCK_ATTEMPTS = 3
 _PLAIN = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._:-")
 
 
@@ -367,7 +381,13 @@ _SCOPE = (
     " AND work_item_id IS NOT NULL{agent} UNION ALL SELECT work_item_id, NULL,"
     " COALESCE(heard_after, call_id), COALESCE(heard_after, call_id)"
     " FROM work_item_subscriptions WHERE session_id = ? AND follows = 1{follower}"
-    " AND {stands}) GROUP BY work_item_id ORDER BY MAX(id) DESC LIMIT {most}"
+    " AND {stands}{ended}) GROUP BY work_item_id ORDER BY MAX(id) DESC LIMIT {most}"
+)
+#: The items a watch of this session ended on, from the call that ended it: a merge, a
+#: conversion or a delete may have moved the watch to one the session never wrote to.
+_ENDED_ON = (
+    " UNION ALL SELECT work_item_id, NULL, ended_call, ended_call - 1 FROM work_item_watches"
+    " WHERE session_id = ? AND state IN ('fired', 'expired') AND ended_call IS NOT NULL"
 )
 #: Whether the recipient's session still stands behind what it subscribed, by the rule a
 #: claim lapses by (`planning.leases`) with a subscription's own silence: a row, not
@@ -432,8 +452,8 @@ def _in_scope(
     The session's own confirmed write calls name every item it could hold, a
     claim and a step claim being such calls, and every thread it started and
     question it asked. Its subscriptions name the rest: a merge moves a row to the
-    survivor while the call that wrote it still names the item merged, so the rows
-    are read by the session's index, an orchestrator's for every agent of its
+    survivor while the call that wrote it still names the item merged, and so does a
+    watch (`_ENDED_ON`), so the rows are read by the session's index, an orchestrator's for every agent of its
     session and a subagent's for itself. Only those items are read, by their key,
     and an item is held while a holder label on it is this recipient's.
 
@@ -470,6 +490,7 @@ def _in_scope(
         follower=" AND agent_id = ?" if agent_id else "",
         most=MOST_ITEMS,
         stands=_STANDS,
+        ended="" if agent_id else _ENDED_ON,
     )
     now = time.time()
     stands = (
@@ -480,7 +501,7 @@ def _in_scope(
     parameters = (
         (agent_id, session_id, agent_id, session_id, agent_id, *stands)
         if agent_id
-        else (None, session_id, session_id, *stands)
+        else (None, session_id, session_id, *stands, session_id)
     )
     try:
         scope = {
@@ -2426,13 +2447,19 @@ def session_ended(payload: dict, environ: Mapping[str, str] | None = None) -> No
 def watch(payload: dict, environ: Mapping[str, str] | None = None) -> int:
     """Wait for news while the session idles, and wake it: 2, or 0 without a wake.
 
-    One per session: a second start finds the lock held and leaves at once. It
-    leaves without waking when the session ends or is cleared, when the client
-    process is gone, when it was started for another session than the client's
-    own, when that client prints one turn and exits, and when notices are
-    switched off; and the client ends it at its `timeout`, which
-    `UserPromptSubmit` and `Stop` re-arm.
+    One per session: a second start finds the lock held and leaves at once, unless the
+    holder is over `wake_state.RENEW_SECONDS` old, whose place it takes, since the client
+    ends each at its `timeout`, counted from its own start. It leaves without waking when the
+    session ends or is cleared, when the client process is gone, when it was started for
+    another session than the client's own, when that client prints one turn and exits, when
+    notices are switched off, and after a day in which nothing the session set a watch on
+    was left to come. A store another release brought to its schema is waited on with that
+    release (`_Waiter.follow_release`); a watcher started that way answers the one that started it.
     """
+
+    from contextlib import closing
+
+    from . import handover, wake_state
 
     source = os.environ if environ is None else environ
     session_id = _text(payload.get("session_id"))
@@ -2441,23 +2468,80 @@ def watch(payload: dict, environ: Mapping[str, str] | None = None) -> int:
     named = source.get("CLAUDE_CODE_SESSION_ID")
     if named and named != session_id:
         return 0
-    if _prints_one_turn(source.get("CLAUDE_PID")):
-        return 0
     store, enabled = settings(source)
-    state = state_directory(store, create=True) if store and enabled else None
+    if not store or not enabled:
+        return 0
+    state = state_directory(store, create=True) or store_to_come(source, store)
     if state is None:
         return 0
     key = marks_file.recipient_key(session_id, None)
+    carried = handover.carried(source)
+    started = carried[0] if carried else time.time()
+    limit = wake_state.registered_limit(payload.get("hook_event_name"), source)
+    if _prints_one_turn(source.get("CLAUDE_PID")):
+        wake_state.write(state, key, started, limit, wake_state.ONE_TURN)
+        return 0
     lock = _Lock(os.path.join(state, key + ".watch"))
     try:
-        if not lock.take(1):
+        if not lock.take(WATCH_LOCK_ATTEMPTS) and not _renewed(lock, state, key):
             return 0
-        from contextlib import closing
-
-        with closing(_Process(source.get("CLAUDE_PID"))) as client:
-            return _watch(source, state, str(store), session_id, key, client)
+        _remove(os.path.join(state, key + ".renew"))
+        wake_state.write(state, key, started, limit, wake_state.WAITS)
+        with (
+            closing(_Process(source.get("CLAUDE_PID"))) as client,
+            closing(_Process(carried[1] if carried else None)) as answered,
+        ):
+            waiter = _Waiter(
+                source, state, store, session_id, key, lock, (client, answered), started
+            )
+            status = waiter.run(payload)
+            if not client.alive():
+                _remove(wake_state.path(state, key))
+        if status == WAKE_STATUS or (status == 0 and waiter.idle_out):
+            wake_state.write(state, key, time.time(), limit, wake_state.LEFT)
+        return status
     finally:
         lock.close()
+
+
+def store_to_come(source: Mapping[str, str], store: str) -> str | None:
+    """The hook's directory beside a store at another schema that is this release's to have.
+
+    Between an install that raises the schema and the migration, the hooks are of a release
+    that cannot read the store yet, and a wait begun then starts with it. Only the release a
+    launcher runs waits so: a checkout's own run has no claim on a store it cannot read.
+    """
+
+    from . import handover
+
+    if handover.launcher_directory(source) is None:
+        return None
+    try:
+        conn = connect(store, stop_on_schema=True)
+    except OtherSchemaError:
+        directory = marks_file.directory(store)
+        return directory if os.path.isdir(directory) else None
+    if conn is not None:
+        conn.close()
+    return None
+
+
+def _renewed(lock: _Lock, state: str, key: str) -> bool:
+    """Take the place of a watcher whose end by its client's `timeout` has come nearer."""
+
+    from . import wake_state
+
+    held = wake_state.read(state, key)
+    if held is None or time.time() - held[0] < min(wake_state.RENEW_SECONDS, held[1] / 2):
+        return False
+    _touch(os.path.join(state, key + ".renew"))
+    until = time.monotonic() + RENEWAL_SECONDS
+    while time.monotonic() < until:
+        time.sleep(0.25)
+        if lock.take(1):
+            return True
+    _remove(os.path.join(state, key + ".renew"))
+    return False
 
 
 def _prints_one_turn(pid: str | None) -> bool:
@@ -2504,53 +2588,190 @@ def one_turn(options: list[str]) -> bool:
     return prints and not stream
 
 
-def _watch(
-    environ: Mapping[str, str], state: str, store: str, session_id: str, key: str, client: _Process
-) -> int:
-    started = time.time()
-    pending_since = None
-    while True:
-        slow = time.time() - started > SLOW_AFTER_SECONDS
-        time.sleep(SLOW_POLL_SECONDS if slow else POLL_SECONDS)
-        if _ended(os.path.join(state, key + ".end"), started) or not client.alive():
-            return 0
-        store_now, enabled = settings(environ)
-        if not enabled or store_now != store:
-            return 0
-        try:
-            conn = connect(store, stop_on_schema=True)
-        except OtherSchemaError:
-            return 0
-        if conn is None:
-            continue
-        try:
-            # A person's news wakes; another agent's only when it asks for this session,
-            # and otherwise waits for the next tool call.
-            if pending_since is None:
-                news = collect(conn, state, session_id, None, take=False, agents=False, wake=True)
-                note_limited(store, "claude", session_id, news)
-                if not news:
-                    continue
-                pending_since = time.monotonic()
-            idle = os.path.exists(os.path.join(state, key + ".idle"))
-            # Busy, the news waits the grace for a tool call to carry it, and wakes then.
-            if not idle and time.monotonic() - pending_since < GRACE_SECONDS:
-                continue
-            news = collect(conn, state, session_id, None, take=True, agents=False, wake=True)
-            note_limited(store, "claude", session_id, news)
-        finally:
-            conn.close()
-        pending_since = None
-        if not news:
-            continue  # a tool call carried it first
-        text, told = notice(news, orchestrator=True, wake=True, busy=not idle)
-        sys.stderr.buffer.write(text.encode("utf-8", "replace") + b"\n")
-        sys.stderr.buffer.flush()
-        if told:
-            from . import receipts
+def session_waits(conn: sqlite3.Connection, session_id: str) -> bool:
+    """Whether a condition this session set a watch on is still to come."""
 
-            receipts.record(store, "claude", session_id, None, told, "hook_output")
+    return (
+        conn.execute(
+            "SELECT 1 FROM work_item_watches WHERE session_id = ? AND state = 'waiting' LIMIT 1",
+            (session_id,),
+        ).fetchone()
+        is not None
+    )
+
+
+class _Waiter:
+    """One watcher's wait, over whichever releases it goes on with."""
+
+    def __init__(
+        self,
+        environ: Mapping[str, str],
+        state: str,
+        store: str,
+        session_id: str,
+        key: str,
+        lock: _Lock,
+        processes: tuple[_Process, _Process],
+        started: float,
+    ) -> None:
+        self.environ = environ
+        self.state = state
+        self.store = store
+        self.session_id = session_id
+        self.key = key
+        self.lock = lock
+        self.processes = processes
+        self.started = started
+        #: Whether the session waited for a condition when the store was last read.
+        self.waits = False
+        #: Whether it left because nothing the session waits for was left to come.
+        self.idle_out = False
+        self.kept_at = started
+
+    def run(self, payload: dict) -> int:
+        """Wait under the lock, which is let go at the end."""
+
+        try:
+            while True:
+                try:
+                    return self.wait()
+                except OtherSchemaError:
+                    status = self.follow_release(payload)
+                    if status is not None:
+                        return status
+        finally:
+            self.lock.close()
+
+    def pause(self) -> bool:
+        """Wait a while; False once there is nobody left to wake."""
+
+        slow = time.time() - self.started > SLOW_AFTER_SECONDS
+        time.sleep(SLOW_POLL_SECONDS if slow else POLL_SECONDS)
+        renewed = _ended(os.path.join(self.state, self.key + ".renew"), self.started)
+        if renewed or _ended(os.path.join(self.state, self.key + ".end"), self.started):
+            return False
+        if not all(process.alive() for process in self.processes):
+            return False
+        store_now, enabled = settings(self.environ)
+        if not enabled or store_now != self.store:
+            return False
+        self.keep()
+        return True
+
+    def keep(self) -> None:
+        """Keep the files of a long wait from the tidying of what ended over a day ago."""
+
+        from . import wake_state
+
+        if time.time() - self.kept_at < wake_state.RENEW_SECONDS:
+            return
+        self.kept_at = time.time()
+        for name in (self.key + ".watch", self.key + wake_state.SUFFIX):
+            try:
+                os.utime(os.path.join(self.state, name))
+            except OSError:
+                pass
+
+    def wait(self) -> int:
+        import _sqlite3
+
+        from . import wake_state
+
+        pending_since = None
+        while self.pause():
+            conn = connect(self.store, stop_on_schema=True)
+            if conn is None:
+                continue
+            try:
+                self.waits = session_waits(conn, self.session_id)
+                # A person's news wakes; another agent's only when it asks for this session,
+                # and otherwise waits for the next tool call.
+                if pending_since is None:
+                    if not self.news(conn, take=False):
+                        if not self.waits and time.time() - self.started > wake_state.DAY:
+                            self.idle_out = True
+                            return 0
+                        continue
+                    pending_since = time.monotonic()
+                idle = os.path.exists(os.path.join(self.state, self.key + ".idle"))
+                # Busy, the news waits the grace for a tool call to carry it, and wakes then.
+                if not idle and time.monotonic() - pending_since < GRACE_SECONDS:
+                    continue
+                news = self.news(conn, take=True)
+            except _sqlite3.Error:
+                continue  # busy, or on its way to another schema, which the next open tells
+            finally:
+                conn.close()
+            pending_since = None
+            if not news:
+                continue  # a tool call carried it first
+            text, told = notice(news, orchestrator=True, wake=True, busy=not idle)
+            _say(text)
+            if told:
+                from . import receipts
+
+                receipts.record(self.store, "claude", self.session_id, None, told, "hook_output")
+            return WAKE_STATUS
+        return 0
+
+    def news(self, conn: sqlite3.Connection, *, take: bool) -> list:
+        found = collect(conn, self.state, self.session_id, None, take=take, agents=False, wake=True)
+        note_limited(self.store, "claude", self.session_id, found)
+        return found
+
+    def follow_release(self, payload: dict) -> int | None:
+        """Go on with the release that can read the store; None once this one can again.
+
+        One started by another watcher tells it to look for a newer release instead, so a
+        wait is never more than two processes. Where no release can go on, a session that
+        waits for a condition is woken to look for itself.
+        """
+
+        from . import handover, wake_state
+
+        directory = handover.launcher_directory(self.environ)
+        carried = handover.carried(self.environ) is not None
+        tried = None
+        stranded_at = time.monotonic() + STRANDED_SECONDS
+        while True:
+            pin = handover.newer(directory, tried) if directory else None
+            if pin is not None and carried:
+                return handover.AGAIN
+            if pin is not None and directory is not None:
+                tried = pin.script
+                self.lock.close()  # the next release's watcher holds it
+                status = handover.run_claude(directory, pin, payload, self.environ, self.started)
+                if status in (0, WAKE_STATUS):
+                    return status
+                if status != handover.AGAIN:
+                    directory = None
+                stranded_at = time.monotonic() + STRANDED_SECONDS
+            stranded = time.monotonic() > stranded_at and (self.waits or carried)
+            if directory is None or stranded:
+                break
+            old = time.time() - self.started > wake_state.DAY and not self.waits
+            if old or not self.pause():
+                return 0
+            try:
+                conn = connect(self.store, stop_on_schema=True)
+            except OtherSchemaError:
+                continue
+            if conn is not None:
+                conn.close()
+                self.lock.close()
+                self.lock = _Lock(os.path.join(self.state, self.key + ".watch"))
+                return None if self.lock.take(WATCH_LOCK_ATTEMPTS) else 0
+        if carried:
+            return handover.AGAIN
+        if not self.waits:
+            return 0
+        _say(STRANDED)
         return WAKE_STATUS
+
+
+def _say(text: str) -> None:
+    sys.stderr.buffer.write(text.encode("utf-8", "replace") + b"\n")
+    sys.stderr.buffer.flush()
 
 
 def _ended(path: str, started: float) -> bool:

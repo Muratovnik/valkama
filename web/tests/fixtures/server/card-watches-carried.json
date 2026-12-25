@@ -1,0 +1,291 @@
+{
+  "interface_version": "valkama-planning-work-item",
+  "scope": {
+    "kind": "space",
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    }
+  },
+  "work_item_ref": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-48"
+  },
+  "state": {
+    "interface_version": "valkama-ui-state",
+    "status": "ready",
+    "payload": {
+      "work_item": {
+        "work_item_id": "00000000-0000-4000-8000-000000000113",
+        "planning_space_id": "00000000-0000-4000-8000-000000000002",
+        "reference": "MAIN-48",
+        "number": 48,
+        "title": "Carried card",
+        "kind": "task",
+        "priority": "medium",
+        "state": {
+          "state_id": "00000000-0000-4000-8000-000000000003",
+          "key": "triage",
+          "name": "Triage",
+          "category": "triage",
+          "is_terminal": false
+        },
+        "open": true,
+        "container_state": null,
+        "acceptance": null,
+        "triage_stack": {
+          "seen_at": null,
+          "seen_by": null
+        },
+        "started_at": null,
+        "waits_for": [],
+        "claim_ref": "",
+        "claim_state": null,
+        "parent_id": null,
+        "labels": [],
+        "projects": [],
+        "source": "",
+        "checklist": [],
+        "revision": 0,
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-01-02T03:04:05Z",
+        "closed_at": null,
+        "last_claim_ref": null,
+        "withheld": [
+          "not_ready"
+        ],
+        "workable": false,
+        "lapsed_claim": null,
+        "claim": null,
+        "description": "",
+        "summary": null,
+        "summary_comment_id": null,
+        "links": [],
+        "refs": [],
+        "commits": [],
+        "comments": [],
+        "events": [
+          {
+            "action": "created",
+            "detail": "triage",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": "mcp",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000114 on the signal one: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000115",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "script",
+                "values": {
+                  "command": "one.exe --check",
+                  "every": 15
+                }
+              },
+              "action": "wake",
+              "outcome": null,
+              "note": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000116 on the signal two: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000115",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "script",
+                "values": {
+                  "command": "one.exe --check",
+                  "every": 15
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "script_broken",
+                "values": {
+                  "failure": "exit",
+                  "code": 3,
+                  "errors": 3
+                }
+              },
+              "note": "no host"
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000117 on the signal three: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000115",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "script",
+                "values": {
+                  "command": "one.exe --check",
+                  "every": 15
+                }
+              },
+              "action": "wake",
+              "outcome": null,
+              "note": "no host"
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000118 on the signal four: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000115",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "unknown",
+                "values": {
+                  "kind": "tide"
+                }
+              },
+              "action": "wake",
+              "outcome": null,
+              "note": null
+            }
+          }
+        ],
+        "mentions": [],
+        "mentions_total": 0,
+        "subscribers": [],
+        "if_put_off": "triage",
+        "watches": [
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000114",
+            "on": "script",
+            "condition": "when `one.exe --check` exits 0, run every 15 min",
+            "condition_message": {
+              "key": "script",
+              "values": {
+                "command": "one.exe --check",
+                "every": 15
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000115",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "waiting",
+            "wake": {
+              "will": false,
+              "reason": "no_hooks"
+            }
+          },
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000116",
+            "on": "script",
+            "condition": "when `one.exe --check` exits 0, run every 15 min",
+            "condition_message": {
+              "key": "script",
+              "values": {
+                "command": "one.exe --check",
+                "every": 15
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000115",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "expired",
+            "ended_at": "2026-01-02T03:04:05Z",
+            "outcome": "the script broke 3 times in a row: it exited 3",
+            "outcome_message": {
+              "key": "script_broken",
+              "values": {
+                "failure": "exit",
+                "code": 3,
+                "errors": 3
+              }
+            },
+            "note": "no host"
+          },
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000118",
+            "on": "tide",
+            "condition": "a condition this version of Valkama does not know: tide",
+            "condition_message": {
+              "key": "unknown",
+              "values": {
+                "kind": "tide"
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000115",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "waiting",
+            "wake": {
+              "will": false,
+              "reason": "no_hooks"
+            }
+          }
+        ],
+        "agents": [],
+        "last_claim_executor": {
+          "session": null,
+          "agent": null,
+          "opened_in": "",
+          "opened_host": "",
+          "family": "",
+          "state": "none"
+        },
+        "timing": {
+          "state_since": "2026-01-02T03:04:05Z",
+          "last_activity_at": "2026-01-02T03:04:05Z"
+        },
+        "parent": null,
+        "parent_kind": null
+      }
+    }
+  }
+}

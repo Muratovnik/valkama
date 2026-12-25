@@ -30,13 +30,33 @@
       "title",
       "until",
       "comments",
-      "reason"
+      "reason",
+      "then"
+    ],
+    "put_off_when_asked": [
+      "reference",
+      "kind",
+      "title",
+      "until",
+      "comments",
+      "reason",
+      "then",
+      "when"
     ],
     "put_off_came": [
       "reference",
       "until",
       "item",
       "comments"
+    ],
+    "put_off_when_came": [
+      "reference",
+      "outcome",
+      "note"
+    ],
+    "put_off_taken_up": [
+      "reference",
+      "title"
     ],
     "cancel_asked": [
       "reference",
@@ -94,16 +114,10 @@
       "reference",
       "condition"
     ],
-    "script_asked": [
+    "watch_ended": [
       "reference",
-      "every",
-      "timeout",
-      "until",
-      "shown",
-      "known",
-      "files",
-      "contents",
-      "before"
+      "condition",
+      "outcome"
     ]
   },
   "decisions": {
@@ -128,6 +142,13 @@
       "until",
       "comments",
       "reason"
+    ],
+    "put_off_when": [
+      "reference",
+      "until",
+      "comments",
+      "reason",
+      "when"
     ],
     "steps": [
       "changes",
@@ -162,9 +183,109 @@
     "signal": [
       "signal"
     ],
+    "sessions": [],
     "script": [
       "command",
       "every"
+    ],
+    "github_commit": [
+      "repository",
+      "commit"
+    ],
+    "github_release": [
+      "repository",
+      "tag"
+    ],
+    "github_thread": [
+      "target",
+      "what",
+      "awaits"
+    ],
+    "package": [
+      "registry",
+      "name",
+      "version",
+      "newer"
+    ],
+    "page": [
+      "url",
+      "test",
+      "field",
+      "value"
+    ],
+    "unknown": [
+      "kind"
+    ]
+  },
+  "waits": {
+    "condition": [
+      "condition"
+    ],
+    "owner": [
+      "reference"
+    ],
+    "session": [
+      "reference"
+    ],
+    "reply": [
+      "reference"
+    ]
+  },
+  "seen": {
+    "checks": [
+      "done",
+      "total"
+    ],
+    "open": [],
+    "none": [],
+    "version": [
+      "version"
+    ],
+    "missing": [
+      "status"
+    ],
+    "page": [
+      "title"
+    ],
+    "value": [
+      "value"
+    ],
+    "script": [
+      "said"
+    ]
+  },
+  "check_errors": {
+    "status": [
+      "status"
+    ],
+    "timeout": [],
+    "network": [],
+    "redirects": [],
+    "large": [],
+    "address": [],
+    "private": [
+      "host"
+    ],
+    "limited": [],
+    "shape": [],
+    "not_json": [],
+    "no_field": [
+      "field"
+    ],
+    "no_version": [
+      "value"
+    ],
+    "robot": [],
+    "broken": [],
+    "script_exit": [
+      "code",
+      "said"
+    ],
+    "script_timeout": [
+      "seconds"
+    ],
+    "script_start": [
+      "reason"
     ]
   },
   "outcomes": {
@@ -190,6 +311,15 @@
       "signal",
       "did"
     ],
+    "sessions": [
+      "count",
+      "finished",
+      "waiting",
+      "asking",
+      "expecting",
+      "expected",
+      "did"
+    ],
     "script": [
       "did"
     ],
@@ -200,6 +330,11 @@
       "closed",
       "state"
     ],
+    "cannot_come": [
+      "reference",
+      "state",
+      "goal"
+    ],
     "unanswerable": [
       "status"
     ],
@@ -209,10 +344,94 @@
       "code",
       "errors"
     ],
-    "script_refused": [],
-    "script_revoked": [],
+    "script_never": [],
+    "script_changed": [
+      "files"
+    ],
+    "script_gone": [],
+    "script_idle": [
+      "since",
+      "off"
+    ],
+    "checks": [
+      "repository",
+      "commit",
+      "result",
+      "failed",
+      "failures",
+      "total",
+      "url",
+      "did"
+    ],
+    "github_ended": [
+      "target",
+      "how",
+      "url",
+      "did"
+    ],
+    "github_answered": [
+      "target",
+      "by",
+      "url",
+      "did"
+    ],
+    "github_missed": [
+      "target",
+      "how",
+      "awaits",
+      "url"
+    ],
+    "released": [
+      "repository",
+      "tag",
+      "url",
+      "did"
+    ],
+    "published": [
+      "registry",
+      "name",
+      "version",
+      "url",
+      "did"
+    ],
+    "page": [
+      "url",
+      "test",
+      "field",
+      "value",
+      "did"
+    ],
+    "unreadable": [
+      "error",
+      "since",
+      "gone"
+    ],
     "cancelled": [
       "by"
+    ],
+    "item_closed": [],
+    "item_deleted": [
+      "reference"
+    ],
+    "owner_answered": [
+      "question",
+      "status"
+    ],
+    "block_forgotten": [
+      "days"
+    ],
+    "put_off_date": [
+      "until"
+    ],
+    "put_off_comments": [
+      "comments"
+    ],
+    "put_off_item": [
+      "reference",
+      "how"
+    ],
+    "circle": [
+      "circle"
     ]
   },
   "outcome_acts": {
@@ -220,6 +439,8 @@
     "to_triage": [],
     "in_triage": [],
     "closed": [],
+    "held": [],
+    "overtaken": [],
     "no_triage": [],
     "refused": [
       "refusal"
@@ -247,7 +468,16 @@
       "reference",
       "title",
       "until",
-      "reason"
+      "reason",
+      "then"
+    ],
+    "defer_when": [
+      "reference",
+      "title",
+      "until",
+      "reason",
+      "then",
+      "when"
     ],
     "link": [
       "reference",

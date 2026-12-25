@@ -164,10 +164,14 @@ says what it is:
   why and when, until the next claim; a step marked `by_previous_holder` was
   ticked by that holder and waits for a tick that confirms it (see Claims).
 - `deferred`, on work put off, says what it waits on: `until`, `until_comments`
-  (the count of new comments) or both, or `until_item` alone, and `reached_at`
-  once that came and the owner is asked; `returned`, on work in triage that came
-  back, says why (`because`: `date`, `comments`, `completed`, `cancelled` or
-  `deleted`, with the `item`) and when.
+  (the count of new comments) or both, or `until_item` alone, `reached_at`
+  once that came and the owner is asked, `then`, what was chosen (`work`, `ask`, or null
+  on older work), `when`, the condition beside its day that brings it back sooner, with how
+  its checks go, and `comes_back`, what will happen (`ready`, `triage` or `question`).
+- `awaited`, on an open task, is what its holder's watches on it wait for
+  ([what that does](watches.md#what-it-does-for-your-task)).
+- `wait_outcomes`, on open work, says what its watches and its being put off brought since it
+  was last taken ([what each entry says](watches.md#when-the-session-has-gone)).
 - `triage_stack`, only on an item waiting for a triage review, is `{seen_at, seen_by}`:
   when a review marked it seen and who, both null while none did. `list_work_items`
   with `triage_stack: "unseen"` lists the items no review marked, oldest first, and
@@ -193,7 +197,7 @@ await confirmation: check each and complete it, as the skill's Close section say
 | Tool | Also answers |
 | --- | --- |
 | `create_work_item` | `title`, `kind`, `priority`; `applied` when it took `claim`, `checklist`, `links` or `group`; `started`; `split_from` and `moved_steps`, the ids of the steps it took, for a part split off a task, and `overridden` when `force` split it off another session's task; `waits_for_owner` (`action`, `point`, `question`, `what`) when the owner decides on it and it waits in `triage` for their answer |
-| `claim_work_item` | `started` (`from`, `to`) when the claim moved the item to its active state, with `left_with_summary: true` when the task already had a closing summary, to read before doing the work again; `estimate` (`minutes`, `plan_minutes`), or `estimate_missing: true` when you named none; `requeued` when a release moved it back; `warnings`; `overridden` when `force` took over or released another session's claim |
+| `claim_work_item` | `started` (`from`, `to`) when the claim moved the item to its active state, with `left_with_summary: true` when the task already had a closing summary, to read before doing the work again; `ask_owner_first` (`reason`, `since`) when the task was [put off until the owner says to do it](work-model.md): ask them before you start; `estimate` (`minutes`, `plan_minutes`), or `estimate_missing: true` when you named none; `requeued` when a release moved it back; `warnings`; `overridden` when `force` took over or released another session's claim |
 | `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`; `estimate` with the `minutes` of the step, or `estimate_missing: true`; `started`, `requeued` and `warnings` as `claim_work_item` gives them; `overridden` when `force` carried another holder's claim through |
 | `apply_work_item_changes` | `applied`, what each group changed, and the findings of its claim, steps and transition: `estimate` or `estimate_missing` as `claim_work_item` gives them, `waits_for_owner` (as `create_work_item` gives it) when the owner decides on one of its writes, `waits_for_sessions` (`action`, `point`, `sessions`, `until`) when a cancel waits for the sessions whose work it ends, `warnings`, and `overridden` with each step's guards when `force` carried one (`person_spoke` among them); `applied.update` the fields sent; `applied.commits` the `attached` and `removed` commits, each `repository` and `hash`, and how many were `unchanged`; `applied.checklist` each step's `item_id`, `text`, `done`; `applied.checklist_add` the same of each step added; `applied.checklist_ticks` each `item_id` and `done`; `applied.comment`, and each entry of `applied.comments`, the comment as below; `applied.questions` each `request_id` and `revision`, or for an entry with `addressees` its `requests`, each `request_id` with its `addressee`; `applied.summary` its `summary_comment_id`; `applied.triage_seen` `{seen_at}`, or `{cleared: true}` when it took the mark away; `applied.transition` the `state`, `released` when the close ended a claim, and, entering review or completing, `conditions_changed` when steps were taken off, reworded or moved to another item |
 | `merge_work_items` | `merged`: for each item, its `reference`, `state` and what it `moved` (`steps`, `comments`, `refs`, `commits`, `links`, `projects`) |
@@ -485,8 +489,8 @@ A step has no field for a date, so write the day into its text in one of these f
 `DD.MM` is the first such day on or after the item was created. Any other date in a
 step is not read as its day. A session start names the step overdue longest in the
 space and counts the rest: the open steps nobody holds, on items nobody holds that are
-not put off. When the whole item waits for a day, `defer` it instead: it comes back by
-itself.
+not put off. When the whole item waits for a day, or for something a machine can check,
+`defer` it instead: it comes back by itself.
 
 ## One call, several writes
 
@@ -515,10 +519,10 @@ adds comments and replies, records its summary and moves its state.
 | `summary` | `{"done": "…", "next": "…", "why": "…", "friction": "none", "list": {"label": "…", "options": [...]}}`; bare text is refused showing this object | records the closing summary |
 | `triage_seen` | `true` or `false` | marks an item waiting for a triage review as seen, or takes the mark away; not with `transition`, `defer` or `move_out` |
 | `transition` | `{"state": "completed", "reason": "…", "force": false}`; a bare `"completed"` is `{"state": "completed"}` | moves the state |
-| `defer` | `{"until": "2026-12-01", "reason": "…", "force": false}`, not with `transition`, `move_out` or `convert` | puts the item off until a day, a time with its zone, a count of new comments (`3 comments`), a count or a day whichever comes first (`2026-12-01 or 3 comments`), or an open item's close ([work model](work-model.md#goals-and-stages)) |
-| `watch` | `{"on": "state", "item": "MAIN-14", "state": "review", "action": "wake", "expires_days": 7}` | waits for a condition and wakes you once ([watches](watches.md)) |
+| `defer` | `{"until": "2026-12-01", "reason": "…", "then": "work", "when": {"on": "github", …}, "force": false}`, on work put off already any of the first four alone; not with `transition`, `move_out` or `convert` | puts the item off until a day, a time with its zone, a count of new comments (`3 comments`), a count or a day whichever comes first (`2026-12-01 or 3 comments`), or an open item's close; `then` is `work` unless you send `ask`, for work that waits for the owner's word itself; `when`, with a day or time in `until`, is a condition that brings it back sooner ([work model](work-model.md#putting-work-off-until-something-happens)) |
+| `watch` | `{"on": "state", "item": "MAIN-14", "state": "review", "action": "wake", "expires_days": 7}` | waits for a condition and wakes you once, while your client is open ([watches](watches.md)) |
 | `watch_cancel` | `{"watch_id": "…"}`, or the id alone | cancels a waiting watch your session set |
-| `signal` | `{"name": "build-done", "note": "…"}`, or the name alone | fires the watches on the item that wait for that signal |
+| `signal` | `{"name": "build-done", "note": "…"}`, or the name alone | fires the watches on the item that wait for that signal, and brings the item back when it was put off until it |
 | `move_out` | `{"reason": "…", "force": false}`, not with `transition`, `defer` or `convert` | takes the item out of its goal or stage, to triage |
 | `start` | `{"when": "word", "words": "…"}`, `when` being `word` or `now`; `words` quotes the owner | on an accepted open goal or stage, makes it [wait for the owner's word to start](work-model.md#a-goal-that-waits-for-the-owners-word), or lifts that once they said so |
 
@@ -859,8 +863,9 @@ match is weak, and an item with no attached commit cannot show.
 | `[consent]` | Answer `agree`, `object` with a `reason`, or `moved_out` once `move_out` took your task out of what the cancel closes. |
 | `queue_off` | The refusal says `the owner hands out work in MAIN by hand: take the item they named with claim_work_item`: do that. |
 | `workflow_guard` or a claim refused with `[acceptance_question]` | Wait for the owner's answer, then take it. |
-| `workflow_guard` with `[start_on_word]` | The goal waits for the owner's word: do not start its work. Once the owner said to start, lift it with `start` and their words; never answer, decline or withdraw its question. |
-| `[deferral]` | Send `until` and `reason`; `until` is a day, a time with its zone, a count of 1 to 999 new comments (`3 comments`), one count and one day or time joined by `or` (`2026-12-01 or 3 comments`, never with an item), or an open item other than this one and the goals and stages over it. |
+| `workflow_guard` with `[start_on_word]` | The goal waits for the owner's word: do not start its work or move it elsewhere. Once the owner said to start, lift it with `start` and their words; never answer, decline or withdraw its question. |
+| `[deferral]` | Send `until` and `reason`; `until` is a day, a time with its zone, a count of 1 to 999 new comments (`3 comments`), one count and one day or time joined by `or` (`2026-12-01 or 3 comments`, never with an item), or an open item that does not itself wait for this one, as the goals and stages over it do. On work put off already send any of `until`, `reason`, `then` and `when`; `then` is `work` or `ask`, and one the owner chose is theirs to change. |
+| `[wait_circle]` | The write would have work wait for itself, through the items the refusal names: put it off until a day, or take one of those waits away first. |
 | `[move_out]` | Give the reason the item leaves its goal or stage; an item under none, or closed, has nothing to move out of. |
 | `[parent]` | Clear a parent with `move_out`, not an edit; accept the goal or stage first, or move the item out, before accepted work goes under it. |
 | `[convert]` | Send the word the refusal names: `stage` for a task under a parent, `goal` for one without, a task kind for a goal or stage; move out what stands under a goal or stage first, and reopen a closed item. |
@@ -949,14 +954,15 @@ The card and the rows of `list_work_items` carry `work` on a task at work. `work
 true while the session or a subagent of it works on the task, and for 30 minutes after
 the last sign of work: a write to the task other than taking it, an attached commit, the
 end of a subagent on it or of your own turn on it. Otherwise `waits` names the first that
-holds: `question` (an open question to the owner), `blocked` (an open blocker), `unmerged`
+holds: `question` (an open question to the owner), `blocked` (an open blocker), `watch` (a
+watch you set on it), `unmerged`
 (`commits` of it are off the main branch), `merged` (its code is there and it stands open),
 `not_started`, `idle` (nobody since `last_work_at`).
 
 The last three go back to the queue after a day without a sign of work, counted while the
 machine runs, released as `claim-idle`; you hear of it at your next call, and one claim
 takes the task back. So close what is merged, and where the task waits for something say
-so: a `blocks` link or a question to the owner. A pause needs no write.
+so: a `blocks` link, a question to the owner or a watch. A pause needs no write.
 
 A subagent stands on one task: the one it last wrote to, else the first its packet, then its
 label, names. One that names none is counted in `unplaced_agents`, and while it runs none of
@@ -997,7 +1003,8 @@ after reading the answer. Only these, and no script or command:
 - `{"do": "close", "summary": {"done": "…", "next": "…"}, "state": "cancelled"}`:
   `state` is terminal, `completed` when left out;
 - `{"do": "tick", "step": "<step item_id>"}`: an open step;
-- `{"do": "defer", "until": "2026-12-01", "reason": "…"}`;
+- `{"do": "defer", "until": "2026-12-01", "reason": "…"}`, with `then: "ask"` for work that
+  comes back as a question and a `when` for the condition beside the day;
 - `{"do": "link", "other": "MAIN-5", "kind": "relates-to"}`, and `unlink` the same.
 
 Each takes `item`, an item of the same space, and acts on the item asked about

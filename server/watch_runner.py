@@ -1,30 +1,23 @@
-"""The process that runs the scripts watches wait on, and the only one that does.
+"""The process that runs the scripts agents registered as checks, and the only one that does
+once they are registered (`check_command` runs one by the same `execute` as it registers it).
 
-`valkama watch-runner` is one process per store, held to that by a lease, started at login
-(`launcher watch-runner enable`) or by hand. The MCP server and the listener never load
-this module; the import contracts in `pyproject.toml` hold them to it.
+`valkama watch-runner` is one process per store, held to that by a lease. The maintenance of
+the MCP server and of the listener starts it while a condition waits for a script and no
+runner says it is there (`housekeeping`); it ends by itself once none waits, once the owner
+turned the scripts off, and once the launcher names another release, which it starts in its
+place. The servers never load this module; the import contracts in `pyproject.toml` hold them
+to it.
 
-A script runs with the owner's rights and nobody at the keyboard, so every doubt ends in
-its not running:
+A script runs with the owner's rights and nobody at the keyboard:
 
-- The run is taken in a write that reads the owner's approval (`watch_scripts.start`), the
-  text is read from the disk again and must give the approved hash, and the approval is
-  read once more right before the start. Anything else on the disk is a new text, which
-  the owner is asked about, or an error of the run.
-- The text is read once more when the run is over, and counts the run only when it still gives
-  the approved hash. A script that writes in its own folder therefore never counts.
-- It starts as a list of arguments with no shell, by the program's absolute path, with an
-  environment of named variables only (`environment`): no token, nothing of Valkama's or a
-  client's, and of the work the item's number alone.
-- Its whole tree ends with it (`processes.contained`), at its time limit, when the owner
-  takes the approval back or the watch ends, and on Windows when this process dies.
-
-What is left open is the time between the reading before the run and the program's own, which
-for a module loaded late lasts as long as the run, and the script's author can draw it out.
-Whoever can write to the folder in that time, be it an agent let to edit files and to run
-nothing, puts a text of its own into this one run, and the reading after it meets nothing when
-the file was put back. A run from a copy of the files read would close it for the script and the
-modules beside it, and break every script that finds the project from its own path.
+- **Only what was registered runs.** Its files are read right before the run and right after
+  it (`script_files.changed`): one that is not as it was ends every wait on the script with
+  that reason, and what such a run answered counts for nothing.
+- It starts as a list of arguments with no shell, with an environment of named variables
+  only (`environment`): no token, nothing of Valkama's or a client's, and nothing of the work.
+- Its whole tree ends with it (`processes.contained`): at its time limit, once nothing waits
+  for it or the owner turned the scripts off, and on Windows when this process dies.
+- What it found is settled by the rules of every check (`condition_checks.settle_script`).
 
 The store is opened for each pass and closed after it, so a migration waits for no idle
 runner, and a store this build does not open is met by waiting, never by running anything.
@@ -40,37 +33,33 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import IO
 
-from . import launcher, processes, store, store_lock, utc
-from .planning import calls, model, service, watch_scripts
+from . import launcher, own_command, processes, script_files, store, store_lock, utc
+from .planning import condition_checks, conditions, leases, watch_scripts
 from .sqlite_snapshot import immediate_write
 
 #: Between two passes, and between two looks at a script that runs.
 PASS_SECONDS = 60.0
 _LOOK_SECONDS = 1.0
-#: The tool a run's write is recorded under.
-TOOL = "watch-runner"
-#: The variable that names the item to the script: all it learns of the work.
-ITEM_VARIABLE = "WATCH_ITEM"
+#: After this many passes in a row that failed the runner ends: the maintenance that started
+#: it starts another while one is wanted.
+MOST_FAILED = 10
 #: What a script gets of this process's environment: where the system, its programs and
-#: the user's own folders are. A name not here is not passed, whatever it holds.
-_PASSED = frozenset(
+#: the user's own folders are. A name not here is not passed, whatever it holds. On Windows a
+#: Unix-like shell sets the others for its own programs, so a script would find them when it is
+#: registered and miss them when the runner starts it.
+_WINDOWS = frozenset(
     {
         "APPDATA",
         "COMMONPROGRAMFILES",
         "COMMONPROGRAMFILES(X86)",
         "COMPUTERNAME",
         "COMSPEC",
-        "HOME",
         "HOMEDRIVE",
         "HOMEPATH",
-        "LANG",
-        "LC_ALL",
-        "LC_CTYPE",
         "LOCALAPPDATA",
-        "LOGNAME",
         "NUMBER_OF_PROCESSORS",
         "OS",
         "PATH",
@@ -83,30 +72,67 @@ _PASSED = frozenset(
         "SYSTEMROOT",
         "TEMP",
         "TMP",
-        "TMPDIR",
-        "TZ",
-        "USER",
         "USERDOMAIN",
         "USERNAME",
         "USERPROFILE",
         "WINDIR",
     }
 )
+_POSIX = frozenset(
+    {"HOME", "LANG", "LC_ALL", "LC_CTYPE", "LOGNAME", "PATH", "TMPDIR", "TZ", "USER"}
+)
+_PASSED = _WINDOWS if sys.platform == "win32" else _POSIX
 
 
-def environment(
-    reference: str, *, cache: str, given: Mapping[str, str] | None = None
-) -> dict[str, str]:
+def account_path() -> str | None:
+    """The PATH Windows gives a new process of this account; None off Windows, or where it
+    cannot be read. The one of this process is its client's, or that of a shell which put its
+    own programs first, and a script must find the same programs whoever starts it."""
+
+    if sys.platform != "win32":
+        return None
+    import winreg
+
+    machine = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
+    found = []
+    for root, name in (
+        (winreg.HKEY_LOCAL_MACHINE, machine),
+        (winreg.HKEY_CURRENT_USER, "Environment"),
+    ):
+        with contextlib.suppress(OSError), winreg.OpenKey(root, name) as key:
+            value, _kind = winreg.QueryValueEx(key, "Path")
+            found.append(winreg.ExpandEnvironmentStrings(str(value)).strip(os.pathsep))
+    return os.pathsep.join(one for one in found if one) or None
+
+
+def environment(*, cache: str, given: Mapping[str, str] | None = None) -> dict[str, str]:
     """The environment of one run. Python writes no compiled files and looks for them in
-    `cache`, an empty folder, not beside the script: one planted there would run in place of
-    the module the owner read."""
+    `cache`, an empty folder, not beside the script, so a run leaves nothing there; what it
+    prints is UTF-8, as it is read."""
 
     source = os.environ if given is None else given
     passed = {name: value for name, value in source.items() if name.upper() in _PASSED}
-    passed[ITEM_VARIABLE] = reference
+    path = account_path()
+    if path is not None:
+        passed = {name: value for name, value in passed.items() if name.upper() != "PATH"}
+        passed["PATH"] = path
     passed["PYTHONDONTWRITEBYTECODE"] = "1"
     passed["PYTHONPYCACHEPREFIX"] = cache
+    passed["PYTHONIOENCODING"] = "utf-8"
     return passed
+
+
+def run(
+    argv: Sequence[str], cwd: str, timeout: float, allowed: Callable[[], bool]
+) -> watch_scripts.Run | None:
+    """`execute` in the environment every script gets, its program found anew (`started`)."""
+
+    try:
+        argv = script_files.started(argv, account_path())
+    except script_files.UnfitError as error:
+        return watch_scripts.Run(None, "start", str(error))
+    with tempfile.TemporaryDirectory(prefix="valkama-check-", ignore_cleanup_errors=True) as cache:
+        return execute(argv, cwd, environment(cache=cache), timeout, allowed)
 
 
 def execute(
@@ -167,81 +193,63 @@ def _keep(stream: IO[bytes] | None, tail: bytearray) -> None:
 
 def _said(output: str) -> str:
     lines = output.replace("\r\n", "\n").strip()
-    return watch_scripts.visible(lines, lines=True)[-watch_scripts.OUTPUT_LIMIT :]
+    return watch_scripts.visible(lines)[-watch_scripts.OUTPUT_LIMIT :]
 
 
-@contextlib.contextmanager
-def _write(conn: sqlite3.Connection) -> Iterator[None]:
-    with (
-        immediate_write(conn),
-        calls.bind(calls.valkama(), TOOL),
-        service.marking(conn),
-    ):
-        yield
+def one_pass(conn: sqlite3.Connection, started_at: str) -> bool:
+    """Run every script that is due, one after another; whether one is still waited for. The
+    pass is noted only then, so an idle runner changes nothing in the store."""
 
-
-def one_pass(conn: sqlite3.Connection, started_at: str) -> int:
-    """Run every script that is due, one after another; how many ran. The pass is noted
-    only with an approved script waiting, so an idle runner changes nothing in the store."""
-
-    _beat(conn, started_at)
-    ran = 0
-    for watch_id in watch_scripts.due(conn):
-        ran += _run(conn, watch_id)
-        _beat(conn, started_at)
-    return ran
-
-
-def _beat(conn: sqlite3.Connection, started_at: str) -> None:
-    if watch_scripts.runner(conn).scripts:
+    for check_id, checks in condition_checks.scripts_due(conn, leases.utc_now()).items():
+        if not _beat(conn, started_at):
+            return False
+        script = watch_scripts.registered(conn, check_id)
+        if script is None:
+            condition_checks.settle_script(conn, checks, watch_scripts.gone(), 0)
+            continue
         with immediate_write(conn):
-            watch_scripts.passed(conn, os.getpid(), started_at)
+            begins = watch_scripts.begin(conn, script)
+        found = _found(conn, script) if begins else None
+        if found is not None:
+            condition_checks.settle_script(conn, checks, found, script.every_minutes)
+    return _beat(conn, started_at)
 
 
-def _on_disk(conn: sqlite3.Connection, job: watch_scripts.Job) -> watch_scripts.Text | str:
-    """The text of a run as the disk holds it now, or why it cannot be read."""
+def _beat(conn: sqlite3.Connection, started_at: str) -> bool:
+    if not watch_scripts.runner(conn).wanted:
+        return False
+    with immediate_write(conn):
+        watch_scripts.passed(conn, os.getpid(), started_at)
+    return True
+
+
+def _found(conn: sqlite3.Connection, script: watch_scripts.Registered) -> conditions.Answer | None:
+    """What the script says now, or None when it was stopped because it may run no longer."""
+
+    unfit = _unfit(script)
+    if unfit is not None:
+        return unfit
+    ran = run(
+        script.argv,
+        script.cwd,
+        script.timeout_seconds,
+        lambda: watch_scripts.allowed(conn) and watch_scripts.named(conn, script.check_id),
+    )
+    if ran is None:
+        return None
+    return _unfit(script) or watch_scripts.answer(ran, script.timeout_seconds)
+
+
+def _unfit(script: watch_scripts.Registered) -> conditions.Answer | None:
+    """Why the script as the disk holds it is not to be run, or None."""
 
     try:
-        return service.script_now(conn, job.work_item_id, job.text)
-    except (model.PlanningError, OSError) as error:
-        return str(error)
-
-
-def _run(conn: sqlite3.Connection, watch_id: str) -> bool:
-    """Run a watch's script and keep how it went; whether it ran or could not. The files are
-    read before it and after it, and either reading that finds another text asks about that one
-    and counts no run."""
-
-    with _write(conn):
-        job = watch_scripts.start(conn, watch_id)
-    if job is None:
-        return False
-    run: watch_scripts.Run | None = None
-    now = _on_disk(conn, job)
-    if now == job.text:
-        with tempfile.TemporaryDirectory(
-            prefix="valkama-watch-", ignore_cleanup_errors=True
-        ) as cache:
-            run = execute(
-                job.text.argv,
-                job.text.cwd,
-                environment(job.reference, cache=cache),
-                job.timeout_seconds,
-                lambda: watch_scripts.runnable(conn, watch_id) == job.text,
-            )
-        if run is None:
-            return False
-        now = _on_disk(conn, job)
-        if isinstance(now, str):
-            now = f"after the run its files could not be read: {now}"
-    if isinstance(now, str):
-        run = watch_scripts.Run(None, "start", _said(now))
-    with _write(conn):
-        if isinstance(now, watch_scripts.Text) and now != job.text:
-            service.script_changed(conn, watch_id, now)
-        elif run is not None:
-            service.script_ran(conn, watch_id, run)
-    return run is not None
+        changed = script_files.changed(script.files)
+    except OSError as error:
+        return watch_scripts.unstarted(f"its files cannot be read: {error}")
+    if not changed and not os.path.isdir(script.cwd):
+        changed = [script.cwd]
+    return watch_scripts.altered(changed) if changed else None
 
 
 def _superseded(current: Callable[[], str | None] | None) -> bool:
@@ -253,35 +261,54 @@ def _superseded(current: Callable[[], str | None] | None) -> bool:
     return named is not None and os.path.realpath(named) != str(launcher.source_script())
 
 
-def serve(*, at_login: bool = False, pause: Callable[[float], None] = time.sleep) -> int:
-    """Pass over the store until the login entry goes (`at_login`) or another release takes
-    over; the exit code. A second runner of the same store leaves at once."""
+def serve(*, pause: Callable[[float], None] = time.sleep) -> int:
+    """Pass over the store while a condition waits for a script; the exit code. A second runner
+    of the same store leaves at once, and one another release replaced starts that one's."""
 
     current = launcher.pinned_source_reader()
     started_at = utc.seconds(utc.now())
+    failed = 0
     with store_lock.listener_lease(store.db_path(), role="watch-runner") as held:
         if not held:
             _tell("another process runs the scripts of this store already")
             return 0
-        while not _superseded(current):
-            if at_login and launcher.WATCH_RUNNER_STORE.read() is None:
-                return 0
+        while not (replaced := _superseded(current)):
             try:
                 with contextlib.closing(store.connect()) as conn:
-                    one_pass(conn, started_at)
+                    if not one_pass(conn, started_at):
+                        break
+                failed = 0
             except (sqlite3.Error, OSError, RuntimeError, ValueError) as error:
                 # A busy store, one of another build during an install, a write refused:
                 # nothing more runs in this pass, and the next one starts anew.
                 _tell(f"this pass stopped: {error}")
+                failed += 1
+                if failed >= MOST_FAILED:
+                    break
             pause(PASS_SECONDS)
-    if at_login:
+        _leave()
+    if replaced:
         # The lease is free by now, so the runner of the new release takes it.
-        launcher.start_watch_runner(os.environ.get(launcher.LAUNCHER_ENV))
-    return 0
+        try:
+            launcher.start_watch_runner(own_command.directory())
+        except (launcher.LauncherError, OSError) as error:
+            _tell(f"the runner of the new release did not start: {error}")
+    return 1 if failed >= MOST_FAILED else 0
+
+
+def _leave() -> None:
+    """Take the heartbeat away, so whoever wants a runner next does not wait for this one."""
+
+    with (
+        contextlib.suppress(sqlite3.Error, OSError, RuntimeError),
+        contextlib.closing(store.connect()) as conn,
+        immediate_write(conn),
+    ):
+        watch_scripts.left(conn, os.getpid())
 
 
 def _tell(line: str) -> None:
-    # The runner login starts has no console, and so no stderr.
+    # A runner the maintenance starts has no console, and so no stderr.
     if sys.stderr is not None:
         sys.stderr.write(f"valkama watch-runner: {line}\n")
         sys.stderr.flush()

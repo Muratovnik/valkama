@@ -110,7 +110,9 @@ What makes a card honest about its own progress:
   task it holds; the `commits` group of `apply_work_item_changes` attaches or
   moves one by hand, as a registered project and a hash. The card lists them
   under **Evidence** on its **Relations** tab, and
-  `GET /api/commit?repository=<id>&hash=<hash>` shows one from its project's repository. A commit is not a ref: `refs` refuses
+  `GET /api/commit?repository=<id>&hash=<hash>` shows one from its project's repository. A refusal
+  is `{"error": "…"}`: 400 for what cannot be shown, 503 when Git ran out of time and the same
+  read may be asked again. A commit is not a ref: `refs` refuses
   the kind `commit`. Open an attached commit with a full hash to list its
   files. Select a file to see the patch against the first parent. The two
   line numbers refer to the parent and the commit. A root commit compares

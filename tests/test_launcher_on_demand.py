@@ -337,43 +337,31 @@ class AutostartTests(OnDemandCase):
         self.assertIsNone(self.run_key.command)
         self.assertEqual([], self.stopped)
 
-    def set_runner(self, enabled: bool, **options: object) -> dict[str, object]:
-        return launcher.set_watch_runner(
-            enabled,
-            self.directory,
-            platform_name="nt",
-            spawner=self.effects().spawner,
-            **options,
-        )
-
-    def test_the_runner_of_scripts_starts_at_login_and_now_only_once_enabled(self) -> None:
+    def test_the_runner_of_scripts_starts_apart_through_the_shim_and_never_at_login(self) -> None:
+        with self.assertRaisesRegex(launcher.LauncherError, "not installed"):
+            launcher.watch_runner_command(self.directory, platform_name="nt")
         installed = self.install()
-        store = self.enterContext(mock.patch.object(launcher, "WATCH_RUNNER_STORE", RunKeyDouble()))
-        self.assertIsNone(store.command, "an install turns nothing on")
-        self.assertEqual("enabled", self.set_runner(True)["state"])
+        started = launcher.start_watch_runner(
+            self.directory, platform_name="nt", spawner=self.effects().spawner
+        )
         windowed = str(Path(str(installed["python"])).parent / launcher.WINDOWED_PYTHON)
-        command = [windowed, str(installed["shim"]), "watch-runner", "--at-login"]
-        self.assertEqual([command], self.spawned)
-        self.assertEqual(subprocess.list2cmdline(command), store.command)
-        self.assertIsNone(self.run_key.command, "the listener's own entry stays off")
-        self.assertEqual("disabled", self.set_runner(False)["state"])
-        self.assertIsNone(store.command)
+        self.assertEqual([[windowed, str(installed["shim"]), "watch-runner"]], self.spawned)
+        self.assertIsInstance(started, int)
+        self.assertIsNone(launcher.WATCH_RUNNER_STORE.read())
 
-        self.set_runner(True)
-        self.uninstall()
-        self.assertIsNone(store.command, "nothing starts what the uninstall removed")
-
-    def test_the_runner_leaves_another_program_s_value(self) -> None:
-        self.install()
+    def test_an_install_and_an_uninstall_take_the_runner_s_former_login_entry(self) -> None:
         store = self.enterContext(mock.patch.object(launcher, "WATCH_RUNNER_STORE", RunKeyDouble()))
-        store.command = _FOREIGN_COMMAND
-        for enabled in (True, False):
-            with self.assertRaisesRegex(launcher.LauncherError, "other.exe"):
-                self.set_runner(enabled)
-        self.uninstall()
-        self.assertEqual((_FOREIGN_COMMAND, []), (store.command, self.spawned))
-        with self.assertRaisesRegex(launcher.LauncherError, "only on Windows"):
-            launcher.set_watch_runner(True, platform_name="posix")
+        installed = self.install()
+        former = subprocess.list2cmdline(
+            [str(installed["python"]), str(installed["shim"]), "watch-runner", "--at-login"]
+        )
+        for change in (self.install, self.uninstall):
+            for command, left in ((former, None), (_FOREIGN_COMMAND, _FOREIGN_COMMAND)):
+                with self.subTest(change=change.__name__, command=command):
+                    self.install()
+                    store.command = command
+                    change()
+                    self.assertEqual(left, store.command)
 
     def test_it_is_a_windows_feature(self) -> None:
         self.assertEqual("unsupported", launcher.autostart_status(platform_name="posix")["state"])

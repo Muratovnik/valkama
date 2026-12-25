@@ -18,7 +18,7 @@
  * sheet, and on the focus a key brings the open target (`v-tooltip.clipped`); the card says
  * it whole. Under the title of a blocked task stands why, two lines of it, from what was written
  * as it was blocked (`BlockedReason`): the column says only that it is. A task at work that nobody
- * works on says on the same line what it waits for (`useWaitWords`). The label line offers the full set in place when any chip would
+ * works on says on the same line what it waits for (`useWaitWords`), and a ready one what a wait brought while nobody held it (`useOutcomeWords`). The label line offers the full set in place when any chip would
  * be cut. The executor is the
  * glyph of the client that holds it, then what that client's session is doing, as
  * the side panel draws it (`SessionSign`): one ring whose inside says the state, an
@@ -55,6 +55,7 @@ import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { useLabelFit } from '@/entities/work-item/composables/useLabelRoom.ts'
 import { useMarkWords } from '@/entities/work-item/composables/useMarkWords.ts'
+import { useOutcomeWords } from '@/entities/work-item/composables/useOutcomeWords.ts'
 import { useWaitWords } from '@/entities/work-item/composables/useWaitWords.ts'
 import { surfaceMarks } from '@/entities/work-item/utils/facets.ts'
 import type { FacetContext, FacetId } from '@/entities/work-item/utils/facets.ts'
@@ -183,8 +184,12 @@ const stageWords = computed(() =>
 const reasonId = `${id}-reason`
 const waitWords = useWaitWords()
 const waits = computed(() => waitWords(props.item))
-/** Why the task stands: blocked, or at work with nobody on it. */
-const reason = computed(() => props.item.blocked_reason ?? waits.value)
+const outcomes = useOutcomeWords()
+/** Why the task stands: blocked, or at work with nobody on it; or what came to a ready one. */
+const outcome = computed(() =>
+  props.item.blocked_reason || waits.value ? undefined : outcomes.newest(props.item),
+)
+const reason = computed(() => props.item.blocked_reason ?? (waits.value || outcome.value?.words))
 const factsId = `${id}-facts`
 const timingId = `${id}-timing`
 /**
@@ -261,6 +266,7 @@ const describedBy = computed(() => {
       class="tile-reason"
       :reason="reason"
       :waits="!props.item.blocked_reason"
+      :outcome="outcome?.how"
     />
     <span
       v-if="props.opened"

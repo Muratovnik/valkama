@@ -2054,6 +2054,7 @@ def _runtime_checks(port: int, *, probe: bool) -> list[dict]:
     ]
     checks.extend(_autostart_check())
     checks.extend(_watch_runner_check())
+    checks.extend(_conditions_check())
     checks.extend(_alerts_check())
     checks.extend(_desktop_app_check())
     if not probe:
@@ -2255,15 +2256,16 @@ def _autostart_check() -> list[dict]:
 
 
 def _watch_runner_check() -> list[dict]:
-    """Whether the process that runs the scripts of watches passes, asked only while one the
-    owner approved waits for it: with none, a runner that is not there misses nothing."""
+    """Whether the process that runs the scripts conditions wait on passes, asked only while
+    one waits for it and the owner lets scripts run: otherwise a runner that is not there misses
+    nothing. Valkama starts it by itself."""
 
     try:
         with contextlib.closing(store.open_read_only()) as conn:
             found = watch_scripts.runner(conn)
     except sqlite3.Error:
         return []  # the store's own checks say what is wrong with it
-    if not found.scripts:
+    if not found.wanted:
         return []
     parameters = {"scripts": found.scripts, "at": found.passed_at or ""}
     if not found.stopped:
@@ -2272,7 +2274,7 @@ def _watch_runner_check() -> list[dict]:
                 "watch-runner",
                 "Watch runner",
                 "ok",
-                f"runs {found.scripts} approved script(s), last pass"
+                f"runs scripts for {found.scripts} condition(s), last pass"
                 f" {found.passed_at or 'about to come'}",
                 presentation_code="watch-runner-on",
                 parameters=parameters,
@@ -2283,11 +2285,58 @@ def _watch_runner_check() -> list[dict]:
             "watch-runner",
             "Watch runner",
             "warn",
-            f"stopped: {found.scripts} approved script(s) of watches do not run, last pass"
-            f" {found.passed_at or 'never'}",
-            "Run `valkama launcher watch-runner enable` to start it now and at every login",
+            f"stopped: {found.scripts} condition(s) wait for a script that does not run, last"
+            f" pass {found.passed_at or 'never'}",
+            "Valkama starts it by itself while a client or the interface is open. If this stays,"
+            " run `valkama watch-runner` to see why it ends",
             presentation_code="watch-runner-stopped",
             parameters=parameters,
+        )
+    ]
+
+
+#: What waits on a condition Valkama itself fails to read or to carry out, with the error.
+_BROKEN_CONDITIONS = """
+SELECT DISTINCT p.key || '-' || i.number AS reference, w.error FROM (
+    SELECT work_item_id, json_extract(check_error, '$.text') AS error,
+        json_extract(check_error, '$.key') AS key FROM work_item_watches
+        WHERE state = 'waiting' AND check_failures > 0
+    UNION ALL SELECT work_item_id, json_extract(check_error, '$.text'),
+        json_extract(check_error, '$.key') FROM work_item_deferrals WHERE check_failures > 0
+) w JOIN work_items i ON i.work_item_id = w.work_item_id
+JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id
+WHERE w.key = 'broken' ORDER BY p.key, i.number"""
+#: The most items the check names; it counts them all.
+_MOST_BROKEN = 10
+
+
+def _conditions_check() -> list[dict]:
+    """Whether Valkama fails to read what some work waits for, by a fault of its own."""
+
+    try:
+        with contextlib.closing(store.open_read_only()) as conn:
+            return conditions_check(conn)
+    except sqlite3.Error:
+        return []  # the store's own checks say what is wrong with it
+
+
+def conditions_check(conn: sqlite3.Connection) -> list[dict]:
+    found = conn.execute(_BROKEN_CONDITIONS).fetchall()
+    if not found:
+        return []
+    items = list(dict.fromkeys(str(row["reference"]) for row in found))
+    named = ", ".join(items[:_MOST_BROKEN])
+    return [
+        _check(
+            "conditions",
+            "Conditions work waits for",
+            "warn",
+            f"Valkama fails on what {len(items)} item(s) wait for: {named}; the first says:"
+            f" {found[0]['error']}",
+            "It tries again by itself and tells whoever waits after a day. Update Valkama, or"
+            " report the error if it stays",
+            presentation_code="conditions-broken",
+            parameters={"count": len(items), "references": named},
         )
     ]
 

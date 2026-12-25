@@ -2,7 +2,8 @@
 
 A task is given when it is in a ready state, nobody holds it or any step of it
 (a step left by a subagent that stopped is no hold here, `leases.left_by_stopped_agent`),
-nothing unfinished blocks it, no question to the owner waits on it, its workflow
+nothing unfinished blocks it, no question to the owner waits on it, no watch of whoever held
+it last still waits for what it needs (`work_waits`), its workflow
 leads from where it stands into work, and no goal or stage over it is in triage
 or deferred, waiting to be cancelled, closed, waiting for the owner's word to start or
 waiting on a blocker, and the owner of its space has
@@ -61,6 +62,8 @@ CODES = (
     "waits",
     #: A question to the owner on it is open.
     "question",
+    #: Nobody holds it, and the watch its last holder left still waits (`work_waits.Awaited`).
+    "watch",
     #: It is a goal or a stage accepted to start only on the owner's word (`start_word`).
     "start_on_word",
     #: It is ready, and its workflow leads nowhere into work from its state.
@@ -145,6 +148,10 @@ def withheld(
         found.append("waits")
     if tree.question(identity):
         found.append("question")
+    awaited = tree.awaited(identity)
+    # Whoever holds it may work on while the watch waits: it is no wait of the task yet.
+    if awaited is not None and awaited.withholds and "held" not in found:
+        found.append("watch")
     if ready and not _startable(conn, row, tree.startable(identity)):
         found.append("no_start")
     ancestors = tree.ancestors(identity)

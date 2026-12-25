@@ -9,6 +9,7 @@
  * Strict like every planning contract: a key or a kind nobody declared is refused, so the
  * lists grow with the server's in the same release.
  */
+import { watchConditionSchema } from '@/shared/api/composedTextModel.ts'
 import { boundedText, strictObject, WORK_ITEM_REFERENCE, z } from '@/shared/api/contract.ts'
 import { summarySchema } from '@/shared/api/planningCommentModel.ts'
 import { LINK_KINDS } from '@/shared/api/planningRecordRules.ts'
@@ -25,6 +26,8 @@ const written = (max: number) => z.string().min(1).max(max)
 const state = written(64)
 const kind = z.enum(LINK_KINDS)
 const step = written(1000)
+/** What is done once put-off work comes back; an option asked before that was chosen has none. */
+const then = z.enum(['work', 'ask']).optional()
 
 const line = <K extends string, V extends z.ZodRawShape>(key: K, values: V) =>
   z.object({ key: z.literal(key), values: strictObject(values) }).strict()
@@ -34,7 +37,15 @@ export const optionActionLineSchema = z.discriminatedUnion('key', [
   line('transition', { reference, title, state, reason: written(512).nullable() }),
   line('close', { reference, title, state, summary: summarySchema }),
   line('tick', { reference, title, step }),
-  line('defer', { reference, title, until: written(64), reason: written(400) }),
+  line('defer', { reference, title, until: written(64), reason: written(400), then }),
+  line('defer_when', {
+    reference,
+    title,
+    until: written(64),
+    reason: written(400),
+    then,
+    when: watchConditionSchema,
+  }),
   line('link', { reference, title, kind, other: reference }),
   line('unlink', { reference, title, kind, other: reference }),
 ])
@@ -48,6 +59,12 @@ export const optionActionSchema = strictObject({
   summary: summarySchema.optional(),
   step: written(64).optional(),
   until: written(64).optional(),
+  then,
+  /** The condition put-off work also waits for, as the server keeps it for the answer. */
+  when: strictObject({
+    on: written(64),
+    params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  }).optional(),
   other: reference.optional(),
   kind: kind.optional(),
   /** Where the item stood when asked, and a tick's step by its text, which the answer must find. */

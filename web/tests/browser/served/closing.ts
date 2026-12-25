@@ -59,6 +59,9 @@ export const deferredCard = (read: Read, until: object = {}) => ({
     since: now,
     by: { author: 'owner', session_id: null },
     reached_at: null,
+    then: 'work',
+    comes_back: 'ready',
+    when: null,
     ...until,
   },
 })

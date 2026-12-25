@@ -32,6 +32,12 @@ while nobody calls, and a process that runs for days must not wait for its next
 start to release it. Ten minutes is a margin against terms of twelve hours and
 three days, and a pass with nothing to do is a few reads that take no lock.
 
+`start_condition_checks` reads what the conditions of the world outside wait for
+(`planning.condition_checks`): a commit's checks, a package's versions, a page. It runs in
+both surfaces, as the planning sweep does, because an agent at work may have no listener;
+the lease `condition-checks` leaves each round to one process. The first round comes a few
+seconds after the start, so what happened while the machine was off is told at once.
+
 The transcript sweep -- the copies a hook left owed, and the ones retention
 releases -- does not run before the first request at all. A copy has no size
 bound, and a transcript of hundreds of megabytes copied and flushed before
@@ -52,6 +58,11 @@ MCP process starts with every session. It holds no lock and opens no store.
 away: what Git said stays in the process and beside the store (`landed_known`), so the
 Volumes page finds it read, and every process knows which commits of the open work the main
 branch lacks (`planning.landings`). Only the listener on the owner's port does.
+
+`start_condition_checks` reads what the conditions of the world outside wait for, and under the
+same lease starts the process that runs the scripts agents registered (`watch_runner`), apart
+from this one, whenever a condition waits for a script and no runner says it is there. No code
+of an agent's is run here.
 
 `start_pulse` says this process is alive once a minute (`telemetry.liveness`), beside
 the store rather than in it, until the surface that started it ends. Both surfaces
@@ -77,11 +88,11 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
-from . import daily_backups, file_compression, store, store_lock, transcripts
+from . import daily_backups, file_compression, launcher, own_command, store, store_lock, transcripts
 from .alerts import quota as quota_alerts
 from .hooks import ingest, spool
+from .planning import condition_checks, unlanded, watch_scripts
 from .planning import sweep as planning_sweep
-from .planning import unlanded
 from .quota import rollout as quota_rollout
 from .quota import samples as quota_samples
 from .sqlite_snapshot import immediate_write
@@ -100,6 +111,15 @@ TRANSCRIPT_SWEEP_THREAD = "valkama-transcript-sweep"
 PLANNING_SWEEP_THREAD = "valkama-planning-sweep"
 #: Between the planning sweep's passes.
 PLANNING_SWEEP_SECONDS = 600.0
+#: The thread that reads the conditions of the world outside, by name.
+CONDITIONS_THREAD = "valkama-condition-checks"
+#: It waits this long before its first round, and this long between two: each condition
+#: names its own interval, five minutes at the least.
+CONDITIONS_START_SECONDS = 5.0
+CONDITIONS_PAUSE_SECONDS = 60.0
+#: The least time between two starts of the runner of scripts: one that cannot start is not
+#: started again at every round.
+RUNNER_PAUSE_SECONDS = 180.0
 #: The thread of the price updates, by name.
 PRICES_THREAD = "valkama-price-updates"
 #: Between its looks at whether the price list is due.
@@ -314,9 +334,11 @@ def _periodic(
     *,
     delay: float = 0,
     cleanup: Callable[[], None] | None = None,
+    stop: threading.Event | None = None,
 ) -> Background:
-    """A pass may choose a shorter pause when more work is waiting."""
-    stop = threading.Event()
+    """A pass may choose a shorter pause when more work is waiting, and one that takes long
+    shares `stop` with the loop to end between two pieces of it."""
+    stop = stop or threading.Event()
 
     def loop() -> None:
         pause = delay
@@ -486,6 +508,56 @@ def start_planning_sweep(report: Callable[[str], None]) -> Background:
         sweep,
         delay=PLANNING_SWEEP_SECONDS,
         cleanup=close,
+    )
+
+
+def start_condition_checks(report: Callable[[str], None]) -> Background:
+    """Read what the conditions of the world outside wait for, and see that the scripts others
+    wait for have their runner, until the loop this returns is stopped, in the one process that
+    holds the lease."""
+
+    path = store.db_path()
+    said: dict[str, str] = {}
+    stop = threading.Event()
+    tried: float | None = None
+
+    def runner(conn: sqlite3.Connection) -> None:
+        nonlocal tried
+        directory = own_command.directory()
+        # A checkout's own run has no command that starts one, and is not to start another's.
+        if not directory or not watch_scripts.runner(conn).absent:
+            return
+        if tried is not None and time.monotonic() - tried < RUNNER_PAUSE_SECONDS:
+            return
+        tried = time.monotonic()
+        try:
+            launcher.start_watch_runner(directory)
+        except (launcher.LauncherError, OSError) as error:
+            text = f"the process that runs scripts did not start: {_describe(error)}"
+            _say_once(said, "runner", text, report)
+        else:
+            said.pop("runner", None)
+
+    def check() -> None:
+        try:
+            with store_lock.listener_lease(path, role="condition-checks") as owner:
+                if owner:
+                    with contextlib.closing(_sweep_connection(path)) as conn:
+                        # Nobody waits for this thread, so it may wait for a writer.
+                        conn.execute("PRAGMA busy_timeout = 5000")
+                        # First, so that a site slow to answer holds no script back.
+                        runner(conn)
+                        condition_checks.run_pass(conn, stopped=stop.is_set)
+                    said.pop("", None)
+        except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
+            _say_once(said, "", f"conditions were not checked: {_describe(error)}", report)
+
+    return _periodic(
+        CONDITIONS_THREAD,
+        CONDITIONS_PAUSE_SECONDS,
+        check,
+        delay=CONDITIONS_START_SECONDS,
+        stop=stop,
     )
 
 

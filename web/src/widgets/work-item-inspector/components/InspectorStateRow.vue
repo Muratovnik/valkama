@@ -20,9 +20,8 @@
  * refuses it at this revision, and the refusal says why and leads to the conditions. The
  * question used to ask for a confirmation of a close that could not happen.
  *
- * A deferred state shows its terms and the whole reason in plain sight, never behind a press: the
- * reader opens put-off work to learn why it waits. A pending question
- * beside the state leads to its answer on Overview.
+ * A deferred state shows its terms and the whole reason under it (`InspectorPutOff`). A pending
+ * question beside the state leads to its answer on Overview.
  *
  * A task at work that nobody works on says that it waits, as a tile and a list row do
  * (`stateMark`); the menu goes on naming the states of the workflow, the one it is in checked.
@@ -33,11 +32,11 @@
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import InspectorPutOff from '@/widgets/work-item-inspector/components/InspectorPutOff.vue'
 import { useDraftSpace } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
 import { injectInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 import type { ClosingAction } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
-import { putOffWords } from '@/widgets/work-item-inspector/utils/workEventWords.ts'
 
 import CancelReasonStrip from '@/features/work-item-closing/CancelReasonStrip.vue'
 
@@ -58,7 +57,6 @@ import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import ReasonStrip from '@/shared/ui/ReasonStrip.vue'
-import RichText from '@/shared/ui/RichText.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -86,21 +84,9 @@ const here = computed(() => say(mark.value.text))
 const standing = computed(() => mark.value.value ?? '')
 
 const day = usePutOffDay()
-/**
- * Until when it is put off, as the owner reads a day, the count of new comments or both, or the
- * card whose close it waits on, and why.
- */
-const deferral = computed(() => {
-  const put = props.item.deferred
-  if (!put || props.item.state?.category !== 'deferred') return null
-  const until = putOffWords(
-    { comments: put.until_comments, item: put.until_item, until: put.until },
-    t,
-    day,
-  )
-  const line = `${t('workItem.closeActions.deferred.label')} ${until}`
-  return put.reason ? `${line} — ${put.reason}` : line
-})
+const putOff = computed(() =>
+  props.item.state?.category === 'deferred' ? (props.item.deferred ?? null) : null,
+)
 
 /** Since when an accepted goal waits for the person's word to start. */
 const onWord = computed(() => {
@@ -378,25 +364,17 @@ defineExpose({ requestMove })
           :label="here"
         />
       </span>
-      <div
-        v-if="deferral"
-        data-hindrance="deferred"
-        class="deferral-detail"
-      >
-        <VIcon
-          class="deferral-glyph"
-          name="clock"
-          :size="14"
-        />
-        <RichText
-          :source="deferral"
-          inline
-        />
-      </div>
+      <InspectorPutOff
+        v-if="putOff"
+        :busy="busy"
+        :put="putOff"
+        :writable="writable"
+        @until="(value) => emit('fact', { waitUntil: value })"
+      />
       <div
         v-if="onWord"
         data-hindrance="on-word"
-        class="deferral-detail on-word"
+        class="on-word"
       >
         <VIcon
           name="withheld"
@@ -509,29 +487,17 @@ defineExpose({ requestMove })
   font: var(--font-name);
 }
 
-.deferral-detail {
-  display: grid;
-  flex-basis: 100%;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-1);
-  align-items: baseline;
-  min-width: 0;
-
-  /* The type of the reasons under a blocked state (`InspectorHindrances`). */
-  font: var(--font-line);
-  overflow-wrap: anywhere;
-}
-
-/* A glyph's baseline is its bottom edge; it stands where a letter's descender ends. */
-.deferral-glyph {
-  margin-bottom: calc(-2 * var(--space-hair));
-}
-
 /* The size and the inset of the waits listed under it (`InspectorHindrances`), so both read as
    one list. */
 .on-word {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
   font: var(--font-line);
+  overflow-wrap: anywhere;
 }
 
 /* What a move asks stands under the state, across the card. */

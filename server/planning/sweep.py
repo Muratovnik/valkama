@@ -31,7 +31,8 @@ What every step promises, because the steps added later lean on it:
 A step with nothing pending takes no write lock. A store another writer holds is
 given up after the connection's busy timeout, which the caller keeps short, and
 the step waits for the next pass. A step that fails is rolled back and reported,
-and the next step still runs.
+and the next step still runs. So does the next item inside a step that settles items one by
+one: what failed on one is undone and reported, and the rest is kept (`apart`).
 """
 
 from __future__ import annotations
@@ -44,6 +45,7 @@ from dataclasses import dataclass, field
 from ..hooks import light
 from ..sqlite_snapshot import immediate_write
 from . import (
+    apart,
     calls,
     closing,
     commits,
@@ -53,6 +55,7 @@ from . import (
     participation,
     service,
     subscriptions,
+    wait_circles,
     waiting,
     watch_scripts,
     watches,
@@ -66,9 +69,12 @@ WAITING = "waiting"
 SUBSCRIPTIONS = "subscriptions"
 COMMITS = "commits"
 RETURNS = "returns"
+CIRCLES = "circles"
 CONFIRMATIONS = "confirmations"
 CONSENT = "consent"
 WATCHES = "watches"
+OUTCOMES = "outcomes"
+FORGOTTEN = "forgotten"
 SCRIPTS = "scripts"
 
 
@@ -91,7 +97,8 @@ class Pass:
     busy: list[str] = field(default_factory=list)
     #: The steps not started because the caller's deadline had passed.
     left: list[str] = field(default_factory=list)
-    #: The steps that failed, with the error; each was rolled back.
+    #: The steps that failed, with the error: each was rolled back, or left out what it could
+    #: not carry out and kept the rest (`apart`).
     failures: dict[str, Exception] = field(default_factory=dict)
 
 
@@ -115,7 +122,9 @@ def run_pass(
             continue
         try:
             if step.pending(conn):
-                done.changed[step.name] = _apply(conn, step)
+                done.changed[step.name], failed = _apply(conn, step)
+                if failed:
+                    done.failures[step.name] = failed[0]
         except sqlite3.OperationalError as error:
             if light.reason(error) == "busy":
                 done.busy.append(step.name)
@@ -126,12 +135,18 @@ def run_pass(
     return done
 
 
-def _apply(conn: sqlite3.Connection, step: Step) -> int:
+def _apply(conn: sqlite3.Connection, step: Step) -> tuple[int, list[Exception]]:
+    """How many rows the step changed, and the errors of what it could not carry out."""
+
     with immediate_write(conn):
         # A step is one write: what it changes under a goal or stage settles at its end.
-        with calls.bind(calls.valkama(), step.name), service.marking(conn):
+        with (
+            apart.gathered() as failed,
+            calls.bind(calls.valkama(), step.name),
+            service.marking(conn),
+        ):
             changed = step.apply(conn)
-    return changed
+    return changed, failed
 
 
 def _leases_pending(conn: sqlite3.Connection) -> bool:
@@ -171,16 +186,36 @@ def _returns(conn: sqlite3.Connection) -> int:
     return service.return_due(conn, limit=LIMIT)
 
 
+def _circles_pending(conn: sqlite3.Connection) -> bool:
+    return wait_circles.first(conn) is not None
+
+
+def _circles(conn: sqlite3.Connection) -> int:
+    return service.break_circles(conn, limit=LIMIT)
+
+
 def _watches(conn: sqlite3.Connection) -> int:
     return service.sweep_watches(conn, limit=LIMIT)
 
 
-def _scripts_pending(conn: sqlite3.Connection) -> bool:
-    return bool(watch_scripts.unasked(conn))
+def _outcomes_pending(conn: sqlite3.Connection) -> bool:
+    return next(service.unseen_outcomes(conn), None) is not None
+
+
+def _outcomes(conn: sqlite3.Connection) -> int:
+    return service.return_unseen(conn, limit=LIMIT)
+
+
+def _forgotten_pending(conn: sqlite3.Connection) -> bool:
+    return next(service.forgotten_blocks(conn), None) is not None
+
+
+def _forgotten(conn: sqlite3.Connection) -> int:
+    return service.return_forgotten(conn, limit=LIMIT)
 
 
 def _scripts(conn: sqlite3.Connection) -> int:
-    return service.ask_scripts(conn, limit=LIMIT)
+    return watch_scripts.tidy(conn, LIMIT)
 
 
 def _confirmations(conn: sqlite3.Connection) -> int:
@@ -196,23 +231,31 @@ def _consent(conn: sqlite3.Connection) -> int:
 #: Words a lapsed session left unheard are recovered next (`waiting`), while the
 #: subscriptions that make it one of those sessions still stand. Work put off until
 #: a day that came, or until an item that closed by a path that did not bring it
-#: back, comes back next (`returns`). The watches whose moment, silence or expiry the
-#: clock brought end next (`watches`), on the items as the returns left them. A script
-#: a watch waits on is asked about again when its question went with another item (`scripts`).
+#: back, comes back next (`returns`). Work that waits for itself is sent back to an agent then
+#: (`circles`), once the returns left only the waits that stand. The watches whose moment,
+#: silence or expiry the clock brought end next (`watches`), on the items as the returns left
+#: them. Blocked or put-off work nobody holds then goes back on an outcome nobody saw
+#: (`outcomes`), whether its watch ended or its holder went first, since both are settled by
+#: now, and a blocked task nobody came back to for long goes back for its reason to be checked
+#: (`forgotten`).
 #: The commit records no client hook took follow,
 #: decided by the holds the steps before left (`commits`). Whether anyone still works
 #: on a goal or stage awaiting confirmation is asked next (`confirmations`), once the
 #: passes before have released whoever does not. A cancel that waits for the sessions
 #: whose work it ends is decided last (`consent`), by a day of their silence or by none
-#: of them being left to answer, once the leases have said who is still there.
+#: of them being left to answer, once the leases have said who is still there. The scripts no
+#: condition named for a month are forgotten after all of them (`scripts`).
 STEPS: tuple[Step, ...] = (
     Step(LEASES, _leases_pending, _leases),
     Step(WAITING, _waiting_pending, _waiting),
     Step(SUBSCRIPTIONS, _subscriptions_pending, _subscriptions),
     Step(RETURNS, _returns_pending, _returns),
+    Step(CIRCLES, _circles_pending, _circles),
     Step(WATCHES, watches.pending, _watches),
-    Step(SCRIPTS, _scripts_pending, _scripts),
+    Step(OUTCOMES, _outcomes_pending, _outcomes),
+    Step(FORGOTTEN, _forgotten_pending, _forgotten),
     Step(COMMITS, commits.sweep_pending, _commits),
     Step(CONFIRMATIONS, closing.pending, _confirmations),
     Step(CONSENT, consent.sweep_pending, _consent),
+    Step(SCRIPTS, watch_scripts.untidy, _scripts),
 )

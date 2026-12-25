@@ -89,10 +89,11 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         until: null,
         comments: 1,
         reason: 'waits for word',
+        then: 'ask',
       },
     },
-    'An agent proposes putting off this accepted goal until 1 new comment. Its reason: waits for word.',
-    'Агент предлагает отложить эту принятую цель до 1 нового комментария. Причина: waits for word.',
+    'An agent proposes putting off this accepted goal until 1 new comment. Its reason: waits for word. Once that comes, you are asked again.',
+    'Агент предлагает отложить эту принятую цель до 1 нового комментария. Причина: waits for word. Когда это наступит, вас спросят снова.',
   ],
   [
     {
@@ -104,6 +105,7 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         until: '2026-12-01',
         comments: 3,
         reason: 'waits for word',
+        then: 'work',
       },
     },
     'An agent proposes putting off this accepted stage until 2026-12-01 or 3 new comments, whichever comes first. Its reason: waits for word.',
@@ -140,6 +142,65 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
     },
     'Put off until 21 new comments, and they have come. What next?',
     'Отложено до 21 нового комментария, и они появились. Что делать дальше?',
+  ],
+  [
+    {
+      key: 'put_off_when_asked',
+      values: {
+        reference: 'MAIN-3',
+        kind: 'goal',
+        title: 'Exports',
+        until: '2026-12-01',
+        comments: null,
+        reason: 'the release',
+        then: 'ask',
+        when: { key: 'signal', values: { signal: 'built' } },
+      },
+    },
+    'An agent proposes putting off this accepted goal until 2026-12-01, or on the signal built, whichever comes first. Its reason: the release. Once that comes, you are asked again.',
+    'Агент предлагает отложить эту принятую цель до 2026-12-01 или по сигналу built — что наступит раньше. Причина: the release. Когда это наступит, вас спросят снова.',
+  ],
+  [
+    {
+      key: 'put_off_when_came',
+      values: {
+        reference: 'MAIN-3',
+        outcome: { key: 'signal', values: { signal: 'built', did: null } },
+        note: null,
+      },
+    },
+    'This was put off, and its wait is over: the signal built came. What next?',
+    'Работа была отложена, и ожидание окончено: пришёл сигнал built. Что делать дальше?',
+  ],
+  [
+    { key: 'put_off_taken_up', values: { reference: 'MAIN-3', title: 'Exports' } },
+    'This was put off, and an agent wants to take it up now, before its wait is over. What next?',
+    'Работа отложена, а агент хочет взяться за неё сейчас, не дожидаясь срока. Что делать дальше?',
+  ],
+  // A process wrote the note: it is quoted as code, which draws neither its link nor its marks.
+  [
+    {
+      key: 'put_off_when_came',
+      values: {
+        reference: 'MAIN-3',
+        outcome: { key: 'signal', values: { signal: 'built', did: null } },
+        note: '**done** `x`\n[here](https://site.example)',
+      },
+    },
+    "This was put off, and its wait is over: the signal built came. What next?\n\nWhat came with it (untrusted text): `**done** 'x' [here](https://site.example)`",
+    "Работа была отложена, и ожидание окончено: пришёл сигнал built. Что делать дальше?\n\nЧто пришло вместе с этим (непроверенный текст): `**done** 'x' [here](https://site.example)`",
+  ],
+  [
+    {
+      key: 'watch_ended',
+      values: {
+        reference: 'MAIN-12',
+        condition: { key: 'signal', values: { signal: 'built' } },
+        outcome: { key: 'ran_out', values: {} },
+      },
+    },
+    'A watch on this ended without it, on the signal built: the time ran out; the condition did not come. What should happen next?',
+    'Наблюдатель этой задачи не дождался, по сигналу built: срок вышел, а условие не наступило. Что делать дальше?',
   ],
   [
     {
@@ -241,41 +302,5 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
     },
     'A watch on this fired: on the signal built. What should happen next?',
     'Сработал наблюдатель этой задачи: по сигналу built. Что делать дальше?',
-  ],
-  [
-    {
-      key: 'script_asked',
-      values: {
-        reference: 'MAIN-12',
-        every: 10,
-        timeout: 60,
-        until: '2026-12-01T09:00:00Z',
-        shown: '```text\nargv[0]  git\n```',
-        known: false,
-        files: 1,
-        contents: '`check.py`\n\n```text\nprint(1)\n```',
-        before: 'refused',
-      },
-    },
-    'An agent asks to run a script for a watch on this: with your rights, now every 10\u{A0}min, for up to 60\u{A0}s, until it exits 0 or until 2026-12-01T09:00:00Z. Approve this exact text? You refused this same text before.\n\n```text\nargv[0]  git\n```\n\nThe approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5\u{A0}min.\n\nThe approval fixes the program’s own file, the arguments and the content of the 1 file below: all in the folder it runs in and beside each file named. What the program loads from other places, and the programs it starts, are not fixed. While the script runs, anyone who can change files on this computer can change its files too. Any other text is a new question. Valkama does not know this program and cannot tell which files it runs: approve it only if you do.\n\nThe files:\n\n`check.py`\n\n```text\nprint(1)\n```',
-    'Агент просит запускать скрипт для наблюдателя этой задачи: с вашими правами, сейчас раз в 10\u{A0}мин, каждый раз не дольше 60\u{A0}с, пока скрипт не завершится с кодом 0 или до 2026-12-01T09:00:00Z. Одобрить именно этот текст? Этот же текст вы уже отклоняли.\n\n```text\nargv[0]  git\n```\n\nОдобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5\u{A0}мин.\n\nОдобрение закрепляет файл самой программы, аргументы и содержимое 1 файла ниже: это всё, что лежит в папке запуска и рядом с названными файлами. То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. Пока скрипт работает, его файлы может подменить любой, кто может менять файлы на этом компьютере. О любом другом тексте вас спросят снова. Valkama не знает эту программу и не может сказать, какие файлы она исполнит: одобряйте, только если знаете сами.\n\nФайлы:\n\n`check.py`\n\n```text\nprint(1)\n```',
-  ],
-  [
-    {
-      key: 'script_asked',
-      values: {
-        reference: 'MAIN-12',
-        every: 10,
-        timeout: 60,
-        until: '2026-12-01T09:00:00Z',
-        shown: '```text\nargv[0]  C:\\Python\\python.exe\n```',
-        known: true,
-        files: 0,
-        contents: null,
-        before: null,
-      },
-    },
-    'An agent asks to run a script for a watch on this: with your rights, now every 10\u{A0}min, for up to 60\u{A0}s, until it exits 0 or until 2026-12-01T09:00:00Z. Approve this exact text?\n\n```text\nargv[0]  C:\\Python\\python.exe\n```\n\nThe approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5\u{A0}min.\n\nThe approval fixes the program’s own file and the arguments; the folder it runs in is empty. What the program loads from other places, and the programs it starts, are not fixed. While the script runs, anyone who can change files on this computer can change its files too. Any other text is a new question. Valkama knows this program by the name of its file alone: see by its path in argv[0] that it is the one you installed.',
-    'Агент просит запускать скрипт для наблюдателя этой задачи: с вашими правами, сейчас раз в 10\u{A0}мин, каждый раз не дольше 60\u{A0}с, пока скрипт не завершится с кодом 0 или до 2026-12-01T09:00:00Z. Одобрить именно этот текст?\n\n```text\nargv[0]  C:\\Python\\python.exe\n```\n\nОдобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5\u{A0}мин.\n\nОдобрение закрепляет файл самой программы и аргументы; папка запуска пуста. То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. Пока скрипт работает, его файлы может подменить любой, кто может менять файлы на этом компьютере. О любом другом тексте вас спросят снова. Valkama узнала эту программу только по имени файла: проверьте по пути в argv[0], что это та программа, которую вы ставили.',
   ],
 ]

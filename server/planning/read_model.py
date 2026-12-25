@@ -30,6 +30,7 @@ from ..store_identity.metadata import ScopeError, database_file
 from . import (
     acknowledgements,
     calls,
+    conditions,
     deferral,
     event_detail,
     item_projects,
@@ -39,6 +40,7 @@ from . import (
     model,
     option_history,
     participation,
+    put_off_returns,
     questions,
     queue,
     request_model,
@@ -47,6 +49,7 @@ from . import (
     states,
     subscriptions,
     triage,
+    wait_outcomes,
     watches,
 )
 from . import closing as closing_rules
@@ -581,17 +584,14 @@ LAST_REPLY_LIMIT = 500
 _COMMENT_ROWS_SQL = (
     "SELECT m.*, c.identity_source AS call_source,"
     " {ended_wait} AS wait_ended,"
-    " CASE WHEN m.awaits_reply = 1 THEN EXISTS (SELECT 1 FROM work_item_comments r"
-    " LEFT JOIN execution_events rc ON rc.id = r.call_id WHERE r.id > m.id"
-    " AND CASE WHEN m.reply_to_request IS NULL THEN r.reply_to = COALESCE(m.reply_to, m.id)"
-    " ELSE r.reply_to_request = m.reply_to_request END"
-    " AND (rc.identity_source = 'browser' OR (rc.identity_state = 'confirmed'"
-    " AND rc.identity_source <> 'valkama' AND rc.session_id IS NOT NULL"
-    " AND rc.session_id IS NOT c.session_id))) END AS answered"
+    " CASE WHEN m.awaits_reply = 1 THEN {answered} END AS answered"
     " FROM work_item_comments m"
     " LEFT JOIN execution_events c ON c.id = m.call_id"
 )
-_COMMENT_ROWS = _COMMENT_ROWS_SQL.format(ended_wait=event_detail.ENDED_WAIT_SQL.format(row="m"))
+_COMMENT_ROWS = _COMMENT_ROWS_SQL.format(
+    ended_wait=event_detail.ENDED_WAIT_SQL.format(row="m"),
+    answered=event_detail.ANSWERED_SQL.format(row="m", call="c"),
+)
 #: The roots of an item with how many replies each has and its newest. A read
 #: closes the inner query with its own filter, order and limit, then `_ROOT_CALLS`.
 _ROOT_ROWS_SQL = (
@@ -1028,11 +1028,17 @@ def present(
     # What its confirmer checks, only while it awaits confirmation.
     if record["container_state"] == closing_rules.AWAITING:
         record["confirmation"] = closing_rules.confirmation(conn, row)
-    record.update(_put_off(conn, identity, record["state"]))
+    record.update(_put_off(conn, row, record["state"]))
+    if record["open"] and "deferred" not in record:
+        would = put_off_returns.if_put_off(conn, row, participation.load(conn))
+        if would != put_off_returns.READY:
+            record["if_put_off"] = would
     # The watches waiting on it, only while one does.
     waiting = watches.waiting(conn, identity)
     if waiting:
         record["watches"] = waiting
+    # What they and its being put off brought since it was last taken.
+    wait_outcomes.put(conn, [record])
     changed = conditions_changed(conn, identity)
     if changed is not None:
         record["conditions_changed"] = changed
@@ -1117,23 +1123,25 @@ def _returned_from_review(
     }
 
 
-def _put_off(conn: sqlite3.Connection, identity: str, state: Mapping | None) -> dict:
-    """`deferred`, the condition of an item put off, `returned`, why one in triage came
-    back, or `blocked_reason`, what was said as it was blocked; each only while it holds, and
-    none of any other item.
+def _put_off(conn: sqlite3.Connection, row: sqlite3.Row, state: Mapping | None) -> dict:
+    """`deferred`, the condition of an item put off, or `blocked_reason`, what was said as it
+    was blocked; each only while it holds, and none of any other item.
 
     Read from the condition's row and the history, so a full record and the card carry
     them, and of the brief records only a space's rows (`views`), `blocked_reason` alone.
     Reading writes nothing: a condition that has come stands until a write brings the item back.
     """
 
+    identity = str(row["work_item_id"])
     category = None if state is None else state["category"]
     if category == "deferred":
         found = deferral.record(conn, identity)
-        return {} if found is None else {"deferred": found}
-    if category == "triage":
-        came = deferral.returned(conn, identity)
-        return {} if came is None else {"returned": came}
+        if found is None:
+            return {}
+        kept = deferral.held(conn, identity)
+        found["when"] = conditions.put_off_record(conn, None if kept is None else kept.when)
+        found["comes_back"] = put_off_returns.comes_back(conn, row, participation.load(conn))
+        return {"deferred": found}
     if category == "blocked" and state is not None:
         said = standing.blocked_reasons(conn, {identity: str(state["key"])}).get(identity)
         return {} if said is None else {"blocked_reason": said}
@@ -1247,6 +1255,10 @@ def _record(
     cancelled_blockers = facts.cancelled_blockers(identity)
     if cancelled_blockers:
         record["cancelled_blockers"] = cancelled_blockers
+    # What it waits for itself, on whichever side of a claim it stands (`work_waits`).
+    awaited = facts.awaited(identity) if facts.waited is not None else None
+    if awaited is not None:
+        record["awaited"] = watches.awaited(conn, awaited.watches)
     # The take-next queue's own rule (`queue.withheld`): the queue gives exactly
     # what reads workable, and the codes say why anything else is not given.
     record["withheld"] = queue.withheld(
@@ -1318,9 +1330,11 @@ CARD_FIELDS = (
     "started_at",
     "waits_for",
     "cancelled_blockers",
+    "awaited",
     "deferred",
-    "returned",
     "blocked_reason",
+    "wait_outcomes",
+    "blocked_before",
     "workable",
     "withheld",
     "work",
@@ -1354,7 +1368,8 @@ CARD_STEP_MARKS = ("claimed_by", "done_by", "by_previous_holder")
 CARD_STATE = ("key", "name", "category")
 #: What the full record holds that is neither on the card nor a part: the ids the
 #: card's `reference` and `parent` stand for, the summary's comment, the counts
-#: and marks of a cut history, which the table of contents and the parts carry, and
+#: and marks of a cut history, which the table of contents and the parts carry, where the
+#: item would go were it put off now (`if_put_off`), which the form that puts it off says, and
 #: what became of steps no longer on the item as they were (`conditions_changed`),
 #: which entering review and completing answer with.
 OFF_CARD = (
@@ -1371,6 +1386,7 @@ OFF_CARD = (
     "history_truncated",
     "truncated",
     "mentions_total",
+    "if_put_off",
 )
 #: How many threads and events the comments and events parts carry when no cut is named.
 PART_THREADS = 5
@@ -1425,7 +1441,7 @@ def card(
         "checklist": [card_step(step) for step in record["checklist"]],
         "summary": model.stored_summary(row["summary"]),
     }
-    put_off = _put_off(conn, str(row["work_item_id"]), state)
+    put_off = _put_off(conn, row, state)
     if "deferred" in put_off:
         # Why and who put it off are read with the events part, so the card stays short.
         put_off["deferred"] = deferral.card(put_off["deferred"])
@@ -1436,6 +1452,7 @@ def card(
     waiting = watches.waiting(conn, str(row["work_item_id"]))
     if waiting:
         found["watches"] = waiting
+    wait_outcomes.put(conn, [found])
     shown = {name: found[name] for name in CARD_FIELDS if name in found}
     _put_verification(conn, row, steps, shown)
     if shown["summary"] is None:
