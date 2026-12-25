@@ -645,7 +645,10 @@ class WatchedTests(Harness):
         )
         self.agent("claim_work_item_checklist_item", AS_D, id=self.u, item_id=second)
         self.agent(
-            "apply_work_item_changes", AS_D, id=self.u, checklist_ticks=[{"item_id": second}]
+            "apply_work_item_changes",
+            AS_D,
+            id=self.u,
+            checklist_ticks=[{"item_id": second, "evidence": {"skip": "Done by hand"}}],
         )
         self.agent("claim_work_item", AS_A2, id=self.t3)
         self.agent("claim_work_item", AS_B, id=self.t2)

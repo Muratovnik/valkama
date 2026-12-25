@@ -194,7 +194,9 @@ MCP_WRITES: dict[str, list[Args]] = {
     "apply_work_item_changes": [
         _with(_ids(id="G"), comment={"body": "A note on the goal"}),
         _with(_ids(id="S"), summary=SUMMARY, update={"labels_add": ["stage"]}),
-        _with(_ids(id="b"), claim=True, checklist=[{"text": "One step"}]),
+        _with(
+            _ids(id="b"), claim=True, checklist=[{"text": "One step"}], checklist_reason="Cut anew"
+        ),
         _with(_ids(id="z"), transition={"state": "blocked", "reason": "waits"}),
         _Accepting(
             "a goal or stage accepted: moved from triage to the service state",

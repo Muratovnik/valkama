@@ -1584,7 +1584,7 @@ class DelegationTests(HookedLeaseTestCase, SweepTestCase):
         self.claim(self.FIRST, author="worker", force=True, started=True)
         for groups in (
             {"update": {"title": "Another"}},
-            {"checklist": ["one"]},
+            {"checklist": ["one"], "checklist_reason": "two is another task"},
             {"checklist_ticks": [self.item()["checklist"][0]["id"]]},
             {"summary": SUMMARY, "transition": {"state": "done"}},
         ):

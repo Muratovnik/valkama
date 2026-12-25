@@ -476,7 +476,12 @@ class WrittenListTests(Writes, unittest.TestCase):
     def steps(self, reference: str, *texts: str) -> list[str]:
         """Set *reference*'s steps and answer their ids."""
 
-        applied = self.tool("apply_work_item_changes", id=reference, checklist=list(texts))
+        applied = self.tool(
+            "apply_work_item_changes",
+            id=reference,
+            checklist=list(texts),
+            checklist_reason="Cut anew",
+        )
         return [str(step["item_id"]) for step in applied["applied"]["checklist"]]
 
     def test_each_phrase_in_its_fixed_order(self) -> None:
@@ -602,7 +607,11 @@ class WrittenListTests(Writes, unittest.TestCase):
         change = "apply_work_item_changes"
         cases: tuple[tuple[str, dict, dict], ...] = (
             ("turned into another kind", {}, {"convert": {"to": "goal"}}),
-            ("steps changed, steps removed or reworded: 2", steps, {"checklist": ["First"]}),
+            (
+                "steps changed, steps removed or reworded: 2",
+                steps,
+                {"checklist": ["First"], "checklist_reason": "Cut anew"},
+            ),
             (
                 "hold released",
                 {"claim": True, "transition": {"state": "blocked", "reason": "No access"}},

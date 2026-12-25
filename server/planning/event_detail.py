@@ -1,3 +1,5 @@
+import re
+
 STATE_KEY_SQL = "substr(e.detail || ':', 1, instr(e.detail || ':', ':') - 1)"
 
 
@@ -25,3 +27,21 @@ CASE WHEN {row}.awaits_reply AND {row}.reply_to_request IS NULL THEN (
     ORDER BY e.id DESC LIMIT 1
 ) END
 """
+
+
+#: The characters of a step's id an event names it by: unique in a list of 100.
+STEP_ID = 8
+#: What stands between the count of a `checklist_replaced` detail and the ids of the
+#: steps an agent added during the work (`step_authors`): `5, added 1a2b3c4d 5e6f7a8b`.
+ADDED = ", added "
+_STEPS_ADDED = re.compile(rf"^(\d+){ADDED}([0-9a-f]{{8}}(?: [0-9a-f]{{8}})*)")
+
+
+def steps_added(detail: str) -> tuple[list[str], str]:
+    """The steps a `checklist_replaced` detail names as added, and the detail without them,
+    as a person reads it."""
+
+    found = _STEPS_ADDED.match(detail)
+    if found is None:
+        return [], detail
+    return found[2].split(" "), found[1] + detail[found.end() :]

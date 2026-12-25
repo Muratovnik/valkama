@@ -645,7 +645,13 @@ class ChangedConditionsTests(ConvertingTree):
         self.agent("apply_work_item_changes", AS_A, id=t, checklist_ticks=[{"item_id": y["id"]}])
         ticked = self.steps(t)["Y"]
 
-        self.agent("apply_work_item_changes", AS_A, id=t, checklist=[{"id": y["id"], "text": "Y2"}])
+        self.agent(
+            "apply_work_item_changes",
+            AS_A,
+            id=t,
+            checklist=[{"id": y["id"], "text": "Y2"}],
+            checklist_reason="The work grew",
+        )
 
         [step] = self.record(t)["checklist"]
         self.assertEqual(
@@ -653,7 +659,9 @@ class ChangedConditionsTests(ConvertingTree):
             (step["id"], step["text"], step["done"], step["done_by"]),
         )
         self.assertEqual(["X", "Y"], [d for d, *_ in self.events(t, "checklist_removed")])
-        self.assertEqual(["1"], [d for d, *_ in self.events(t, "checklist_replaced")][-1:])
+        self.assertEqual(
+            ["1: The work grew"], [d for d, *_ in self.events(t, "checklist_replaced")][-1:]
+        )
 
     def test_a_step_kept_by_its_text_or_id_unchanged_records_nothing_removed(self) -> None:
         t = self.made("t", parent=self.goal, steps=["X", "Y"])
@@ -671,7 +679,13 @@ class ChangedConditionsTests(ConvertingTree):
 
         long = "w" * 1000
         t = self.made("t", parent=self.goal, steps=[long])
-        self.agent("apply_work_item_changes", AS_A, id=t, checklist=["short"])
+        self.agent(
+            "apply_work_item_changes",
+            AS_A,
+            id=t,
+            checklist=["short"],
+            checklist_reason="The work grew",
+        )
         self.assertEqual([long[:120]], [d for d, *_ in self.events(t, "checklist_removed")])
 
     def test_the_close_names_the_steps_taken_off_and_reworded(self) -> None:
@@ -681,7 +695,13 @@ class ChangedConditionsTests(ConvertingTree):
         self.agent("claim_work_item", AS_A, id=t)
         y = self.steps(t)["Y"]
         self.agent("apply_work_item_changes", AS_A, id=t, checklist_ticks=[{"item_id": y["id"]}])
-        self.agent("apply_work_item_changes", AS_A, id=t, checklist=[{"id": y["id"], "text": "Y2"}])
+        self.agent(
+            "apply_work_item_changes",
+            AS_A,
+            id=t,
+            checklist=[{"id": y["id"], "text": "Y2"}],
+            checklist_reason="The work grew",
+        )
 
         answer = self.agent(
             "apply_work_item_changes", AS_A, id=t, summary=DONE, transition={"state": "done"}
@@ -698,7 +718,13 @@ class ChangedConditionsTests(ConvertingTree):
     def test_entering_review_names_them_and_a_cancel_does_not(self) -> None:
         t = self.made("t", parent=self.goal, steps=["X", "Y"])
         self.agent("claim_work_item", AS_A, id=t)
-        self.agent("apply_work_item_changes", AS_A, id=t, checklist=[{"text": "Y", "done": True}])
+        self.agent(
+            "apply_work_item_changes",
+            AS_A,
+            id=t,
+            checklist=[{"text": "Y", "done": True}],
+            checklist_reason="The work grew",
+        )
         answer = self.agent(
             "apply_work_item_changes",
             AS_A,
@@ -710,7 +736,9 @@ class ChangedConditionsTests(ConvertingTree):
             {"removed": ["X"], "moved": []}, answer["applied"]["transition"]["conditions_changed"]
         )
         s = self.made("s", parent=self.goal, steps=["X", "Y"])
-        self.agent("apply_work_item_changes", AS_A, id=s, checklist=["Y"])
+        self.agent(
+            "apply_work_item_changes", AS_A, id=s, checklist=["Y"], checklist_reason="The work grew"
+        )
         cancelled = self.agent(
             "apply_work_item_changes",
             AS_A,
