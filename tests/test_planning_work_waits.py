@@ -12,7 +12,10 @@ that nothing will bring, and asks the owner nothing about closed work.
 
 from __future__ import annotations
 
-from server.planning import calls, service, views
+from datetime import UTC, datetime, timedelta
+from unittest import mock
+
+from server.planning import calls, leases, service, views
 from tests.test_planning_closing import APPLY, AS_B, DELETE, DONE, MERGE
 from tests.test_planning_wait_outcomes import B, Outcomes
 from tests.test_planning_watches import AS_D, at, stamp
@@ -165,6 +168,24 @@ class QueueTests(WaitCase):
             self.assertEqual(reference, told["reference"])
             self.assertEqual(1, len(told["left_outcomes"]["outcomes"]))
             self.assertEqual([watch_id], [one["watch_id"] for one in told["left_waits"]])
+
+    def test_a_turn_that_failed_as_it_began_heard_no_outcome(self) -> None:
+        """The wake's prompt keeps the other wait while its turn may go on, and no longer."""
+
+        reference = self.held("failed")
+        for name in ("first", "second"):
+            self.watch(reference=reference, on="signal", signal=name)
+        self.release(reference)
+        self.agent("apply_work_item_changes", AS_D, id=reference, signal={"name": "first"})
+        self.event("prompt", B)
+        now = datetime.now(UTC)
+        for minutes, given in ((1, (False, ["watch"])), (20, (True, []))):
+            moment = now + timedelta(minutes=minutes)
+            with (
+                self.subTest(minutes=minutes),
+                mock.patch.object(leases, "utc_now", lambda moment=moment: moment),
+            ):
+                self.assertEqual(given, self.queued(reference))
 
     def test_whoever_takes_it_by_number_is_told_what_it_waits_for(self) -> None:
         for way in ("the task", "a step"):

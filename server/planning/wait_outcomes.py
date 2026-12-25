@@ -63,7 +63,7 @@ from . import (
     watches,
     work_waits,
 )
-from .work_waits import ENDS, TAKING, TAKING_A_STEP, heard
+from .work_waits import ENDS, TAKING, TAKING_A_STEP, heard, prompted
 
 #: The tools Valkama's own calls that give work back are recorded under: on a watch that ended,
 #: on the owner's answer, and on a block nobody came back to.
@@ -148,10 +148,13 @@ _UNHELD = (
     " WHERE s.category IN ('blocked', 'deferred') AND i.claim_ref = ''"
     "  AND (?1 IS NULL OR p.planning_space_id = ?1))"
 )
-#: That work with each outcome of a watch nobody saw, the first of an item first.
+#: That work with each outcome of a watch nobody saw, the first of an item first, and the
+#: sessions that may be about to see it (`work_waits.prompted`).
 _UNSEEN = (
-    f"{_UNHELD} SELECT i.work_item_id, w.watch_id, i.category = 'deferred' FROM unheld i"  # noqa: S608 - constant text
-    " JOIN work_item_watches w ON w.work_item_id = i.work_item_id"
+    f"{_UNHELD} SELECT i.work_item_id, w.watch_id, i.category = 'deferred',"  # noqa: S608 - constant text
+    f" {prompted('w.session_id', 'w.ended_call')},"
+    f" CASE WHEN w.wakes = 'all' THEN {prompted(_HOLDER, 'w.ended_call')} END"
+    " FROM unheld i JOIN work_item_watches w ON w.work_item_id = i.work_item_id"
     f" AND w.state IN ({ENDS})"
     " WHERE NOT EXISTS (SELECT 1 FROM work_item_events n WHERE n.work_item_id = i.work_item_id"
     f"  AND n.id > w.ended_event AND n.action IN ({TAKING}, {TAKING_A_STEP}, {standing.ENTRIES}))"
@@ -161,9 +164,16 @@ _UNSEEN = (
 )
 #: The blocked tasks nobody claims with a question the owner answered or declined that nobody
 #: took up: a question of the work itself, not one Valkama asks to decide a write (`purpose`,
-#: `action_id`). Whoever asked, as the event that asked says, may have heard the answer.
+#: `action_id`), with the session that may be about to see it. Whoever asked, as the event that
+#: asked says, may have heard the answer.
+_ASKER = (
+    "(SELECT c.session_id FROM work_item_events q LEFT JOIN execution_events c"
+    " ON c.id = q.call_id WHERE q.work_item_id = i.work_item_id"
+    " AND q.action = 'request_created' AND q.detail = r.request_id)"
+)
 _ANSWERED = (
-    f"{_UNHELD} SELECT i.work_item_id, r.request_id, r.status FROM unheld i"  # noqa: S608 - constant text
+    f"{_UNHELD} SELECT i.work_item_id, r.request_id, r.status,"  # noqa: S608 - constant text
+    f" {prompted(_ASKER, 'a.call_id')} FROM unheld i"
     " JOIN work_item_requests r ON r.work_item_id = i.work_item_id"
     "  AND r.status IN ('answered', 'declined') AND r.purpose IS NULL AND r.action_id IS NULL"
     f"  AND {questions.OWNER_ASKED}"
@@ -173,14 +183,8 @@ _ANSWERED = (
     " WHERE i.category = 'blocked'"
     " AND NOT EXISTS (SELECT 1 FROM work_item_events n WHERE n.work_item_id = i.work_item_id"
     f"  AND n.id > a.id AND n.action IN ({TAKING}, {TAKING_A_STEP}, {standing.ENTRIES}))"
-    " AND NOT "
-    + heard(
-        "(SELECT c.session_id FROM work_item_events q LEFT JOIN execution_events c"
-        " ON c.id = q.call_id WHERE q.work_item_id = i.work_item_id"
-        " AND q.action = 'request_created' AND q.detail = r.request_id)",
-        "a.call_id",
-    )
-    + " ORDER BY i.number, i.work_item_id, a.id"
+    f" AND NOT {heard(_ASKER, 'a.call_id')}"
+    " ORDER BY i.number, i.work_item_id, a.id"
 )
 #: The blocked tasks nobody claims, with no watch waiting on them.
 _BLOCKED = (
@@ -391,17 +395,23 @@ def unseen(conn: sqlite3.Connection, space_id: str | None = None) -> list[GivenB
     """The work nobody claims with what nobody saw, in one space or all, each item once with
     the first of it, a watch before an answer. Steps of it may still be held."""
 
+    ended = conn.execute(_UNSEEN, (space_id,)).fetchall()
+    answered = conn.execute(_ANSWERED, (space_id,)).fetchall()
+    about_to = work_waits.at_work(
+        conn, (session for row in ended for session in row[3:]), (row[3] for row in answered)
+    )
     found: dict[str, GivenBack] = {}
-    for item, watch_id, put_off in conn.execute(_UNSEEN, (space_id,)).fetchall():
-        if str(item) in found:
+    for item, watch_id, put_off, setter, holder in ended:
+        if str(item) in found or setter in about_to or holder in about_to:
             continue
         watch = watches.row(conn, str(watch_id))
         if _on_own_state(conn, watch) or (put_off and not _of_the_work(conn, str(watch_id))):
             continue
         found[str(item)] = GivenBack(str(item), TOOL, reason(watch, str(watch["state"])))
-    for item, question, status in conn.execute(_ANSWERED, (space_id,)).fetchall():
-        said = _answered(str(question), str(status)).text
-        found.setdefault(str(item), GivenBack(str(item), ANSWER_TOOL, said))
+    for item, question, status, asker in answered:
+        if asker not in about_to:
+            said = _answered(str(question), str(status)).text
+            found.setdefault(str(item), GivenBack(str(item), ANSWER_TOOL, said))
     return list(found.values())
 
 

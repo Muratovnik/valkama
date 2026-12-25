@@ -9,7 +9,8 @@ a blocked task nobody holds goes back to the queue, accepted as it was and with 
 was blocked beside the outcome, when nobody saw that outcome, whichever came first, the firing
 or the holder's going; and a hold of a session is let go by the rules of leases alone. Nobody
 saw it while, since the watch ended, the session that set the watch made no call of its own
-conversation (for a watch that wakes everybody, nor did the holder's), nobody took the task
+conversation (for a watch that wakes everybody, nor did the holder's; the prompt of a turn that
+failed as it began is none), nobody took the task
 and nobody blocked it again. The end of a session and what is done to its transcript are
 recorded under its id and are no call. A condition that will not come reaches the item as
 one that came does, with its reason; a cancelled watch wakes nobody and leaves nothing.
@@ -20,7 +21,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 from server.planning import (
@@ -28,6 +29,7 @@ from server.planning import (
     calls,
     composed,
     deferral,
+    live_work,
     requests,
     service,
     sweep,
@@ -442,20 +444,50 @@ class ReturnTests(Outcomes):
 
     def test_a_call_that_brings_the_session_its_news_leaves_the_task_blocked(self) -> None:
         """The end of a turn is one of them only for a client that reads the hook's answer
-        there: Codex does not, so its session has not heard."""
+        there: Codex does not, so its session has not heard. After a prompt it says that the
+        turn which got the news with that prompt went on."""
 
-        for client, kind, heard in (
-            ("codex", "prompt", True),
-            ("codex", "planning_write", True),
-            ("codex", "turn_end", False),
-            ("claude", "turn_end", True),
+        for client, kinds, heard in (
+            ("codex", ("prompt",), True),
+            ("codex", ("planning_write",), True),
+            ("codex", ("turn_end",), False),
+            ("codex", ("prompt", "turn_end"), True),
+            ("claude", ("turn_end",), True),
         ):
-            with self.subTest(client=client, kind=kind):
-                reference = self.left(f"{client} {kind}")
+            with self.subTest(client=client, kinds=kinds):
+                reference = self.left(f"{client} {kinds}")
                 self.conn.execute("UPDATE sessions SET client = ? WHERE id = ?", (client, B))
-                self.event(kind, B)
+                for kind in kinds:
+                    self.event(kind, B)
                 self.assertEqual(not heard, self.returned(reference))
                 self.assertEqual(1, len(self.shown(reference)), "whoever takes it is told")
+
+    def test_a_turn_that_failed_as_it_began_saw_nothing(self) -> None:
+        # The wake starts a turn, whose prompt is recorded, and the service refuses its first
+        # request: the usage limit is spent, or the API answers an error. Claude Code then runs
+        # StopFailure instead of Stop, so no turn end and no call ever follow that prompt.
+        answered = self.held("answered")
+        self.question(answered)
+        self.block(answered)
+        self.release(answered)
+        failed = self.left("failed")
+        self.settled(answered, "answered")
+        self.event("prompt", B)
+        self.sweep(datetime.now(UTC) + timedelta(minutes=5))
+        for reference in (failed, answered):
+            self.assertEqual("blocked", self.category(reference), "the turn may still be at work")
+        self.sweep(datetime.now(UTC) + live_work.TURN_SILENT + timedelta(minutes=1))
+        for reference in (failed, answered):
+            self.assertEqual("ready", self.category(reference))
+        told = self.agent("claim_work_item", AS_D, id=failed)["left_outcomes"]
+        self.assertEqual("the signal built came", told["outcomes"][0]["outcome"])
+
+    def test_a_turn_that_ended_saw_it_however_long_ago(self) -> None:
+        seen = self.left("seen")
+        self.event("prompt", B)
+        self.event("turn_end", B)
+        self.sweep(datetime.now(UTC) + timedelta(days=1))
+        self.assertEqual("blocked", self.category(seen))
 
     def left(self, title: str, **entry: object) -> str:
         """A blocked task nobody holds whose watch, set by B, has just fired."""
@@ -582,6 +614,9 @@ class ReturnTests(Outcomes):
         self.event("prompt", B)
         for reference in (heard, held):
             self.assertFalse(self.returned(reference))
+        self.event("turn_end", B)
+        self.sweep(datetime.now(UTC) + timedelta(hours=1))
+        self.assertEqual("blocked", self.category(heard))
         # Given back while another task still blocks it, the queue would not hand it out:
         # what it waits for beside the answer holds it there.
         waits = self.held("waits")

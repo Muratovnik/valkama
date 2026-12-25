@@ -33,7 +33,10 @@ What follows from an own wait:
 **Who has heard** is one rule as well (`heard`): a session is told its news with its next
 call, and which of its calls bring news is said by the hooks that answer them
 (`notify.DELIVERY_EVENTS`). The end of a turn brings none to a client whose hook is not
-answered there.
+answered there, but says that the turn a prompt began went on, so what came with that prompt
+was read. A prompt alone, the wake's own included, says so only while its turn may go on
+(`prompted`, `at_work`): a turn that failed at once, on a usage limit or an error of the
+service, leaves its prompt and nothing after it.
 
 It reads the store and writes nothing. It sits below `item_tree`, so it imports neither
 the watches nor the read model.
@@ -47,7 +50,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from ..hooks import notify
-from . import calls, leases, standing
+from . import calls, leases, live_work, participation, standing
 
 #: The tool of Valkama's own call that gives work back on a watch that ended unseen.
 OUTCOME_TOOL = "watch-outcome"
@@ -55,6 +58,7 @@ TAKING = "'claimed', 'taken_over'"
 TAKING_A_STEP = "'checklist_claimed', 'checklist_taken_over'"
 #: The ends of a watch that wake the session that set it: all but a cancel.
 ENDS = "'fired', 'expired'"
+_WRITES_AND_ENDS = f"'{calls.KIND}', 'turn_end'"
 #: The hook event that ends a turn, whose answer only some clients read.
 _TURN_END = "stop"
 _READ_AT_TURN_END = ", ".join(
@@ -62,18 +66,51 @@ _READ_AT_TURN_END = ", ".join(
 )
 
 
-def heard(session: str, since: str) -> str:
-    """Whether the conversation of `session` was given its news after the call `since`, as SQL
-    over the two expressions. A subagent's call, the end of a session and what is done to its
-    transcript bring none."""
+def _calls(session: str, since: str, kinds: str) -> str:
+    """The calls of these kinds of the conversation of `session` after the call `since`: a
+    subagent's, the end of a session and what is done to its transcript are none of them."""
 
     return (
-        f"EXISTS (SELECT 1 FROM execution_events h WHERE h.session_id = {session}"  # noqa: S608 - constant text
+        f"SELECT 1 FROM execution_events h WHERE h.session_id = {session}"  # noqa: S608 - constant text
         f" AND h.id > {since} AND COALESCE(h.agent_id, '') = ''"
-        f" AND h.identity_state = '{calls.CONFIRMED}'"
-        " AND (h.kind IN ('prompt', 'planning_write') OR (h.kind = 'turn_end' AND EXISTS"
-        " (SELECT 1 FROM sessions hs WHERE hs.id = h.session_id"
-        f" AND hs.client IN ({_READ_AT_TURN_END})))))"
+        f" AND h.identity_state = '{calls.CONFIRMED}' AND h.kind IN ({kinds})"
+    )
+
+
+def heard(session: str, since: str) -> str:
+    """Whether the conversation of `session` was given its news after the call `since`, as SQL
+    over the two expressions."""
+
+    return (
+        f"EXISTS ({_calls(session, since, _WRITES_AND_ENDS)}"  # noqa: S608 - constant text
+        f" AND (h.kind = '{calls.KIND}'"
+        " OR EXISTS (SELECT 1 FROM sessions hs WHERE hs.id = h.session_id"
+        f"  AND hs.client IN ({_READ_AT_TURN_END}))"
+        " OR EXISTS (SELECT 1 FROM execution_events p WHERE p.session_id = h.session_id"
+        f"  AND p.id > {since} AND p.id < h.id AND p.kind = 'prompt'"
+        f"  AND COALESCE(p.agent_id, '') = '' AND p.identity_state = '{calls.CONFIRMED}')))"
+    )
+
+
+def prompted(session: str, since: str) -> str:
+    """The session where its conversation was given a prompt after the call `since`, else null,
+    as SQL: one not `heard` that is still `at_work` is about to have read its news."""
+
+    prompt = _calls(session, since, "'prompt'")
+    return f"CASE WHEN EXISTS ({prompt}) THEN {session} END"
+
+
+def at_work(conn: sqlite3.Connection, *sessions: Iterable[str | None]) -> frozenset[str]:
+    """Those of the sessions in a turn, or stopped in the middle of one for a person's answer."""
+
+    named = {str(session) for some in sessions for session in some if session is not None}
+    if not named:
+        return frozenset()
+    placed = live_work.placed(conn, (), settings=participation.load(conn)).sessions
+    return frozenset(
+        session
+        for session in named & set(placed)
+        if placed[session].state == live_work.WORKING or placed[session].asks
     )
 
 
@@ -120,13 +157,14 @@ _UNDISTURBED = (
     f"  IN ('{leases.EXPIRY_TOOL}', '{OUTCOME_TOOL}')))"
 )
 #: Whether another watch of the same session on the item ended with nobody to hear it since
-#: the item was last taken.
+#: the item was last taken: `{about}` narrows it by whether that session was prompted since.
 _ENDED_UNHEARD = (
     "EXISTS (SELECT 1 FROM work_item_watches o WHERE o.work_item_id = a.item"  # noqa: S608 - constant text
     f" AND o.session_id = a.session AND o.state IN ({ENDS})"
     " AND o.ended_event > COALESCE((SELECT MAX(t.id) FROM work_item_events t"
     f"  WHERE t.work_item_id = a.item AND t.action IN ({TAKING})), 0)"
-    f" AND NOT {heard('o.session_id', 'o.ended_call')})"
+    f" AND NOT {heard('o.session_id', 'o.ended_call')}"
+    f" AND ({prompted('o.session_id', 'o.ended_call')}) IS {{about}})"
 )
 _OF_THESE = _ASKED.format(
     which="w.state = 'waiting'"
@@ -136,7 +174,8 @@ _OF_THESE = _ASKED.format(
     "  UNION SELECT value FROM json_each(?2))"
 )
 _OWN = (
-    f"{_OF_THESE} SELECT a.item, a.watch_id, NOT {_ENDED_UNHEARD} FROM asked a"  # noqa: S608 - constant text
+    f"{_OF_THESE} SELECT a.item, a.watch_id, {_ENDED_UNHEARD.format(about='NULL')},"  # noqa: S608 - constant text
+    f" CASE WHEN {_ENDED_UNHEARD.format(about='NOT NULL')} THEN a.session END FROM asked a"
     f" WHERE {_HELD} AND {_UNDISTURBED} ORDER BY a.since, a.nth"
 )
 _THIS = _ASKED.format(which="w.watch_id = ?1")
@@ -175,7 +214,8 @@ def awaited(
     conn: sqlite3.Connection, *, spaces: Iterable[str] = (), items: Iterable[str] = ()
 ) -> dict[str, Awaited]:
     """The own waits of the items of these spaces and of these items, by item id, in one
-    statement; a store an earlier build wrote, which kept no such watches, has none."""
+    statement and, where a session was prompted since a watch of its ended, the read of the
+    sessions at work; a store an earlier build wrote, which kept no such watches, has none."""
 
     try:
         rows = conn.execute(
@@ -186,11 +226,11 @@ def awaited(
             raise
         return {}
     found: dict[str, Awaited] = {}
-    for item, watch_id, withholds in rows:
+    about_to = at_work(conn, (session for _item, _watch, unheard, session in rows if not unheard))
+    for item, watch_id, unheard, session in rows:
+        withholds = not unheard and (session is None or session in about_to)
         before = found.get(str(item), Awaited((), False))
-        found[str(item)] = Awaited(
-            (*before.watches, str(watch_id)), before.withholds or bool(withholds)
-        )
+        found[str(item)] = Awaited((*before.watches, str(watch_id)), before.withholds or withholds)
     return found
 
 

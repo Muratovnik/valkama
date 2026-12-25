@@ -54,7 +54,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import calls, composed, condition_state, conditions, deferral, leases, model
+from . import calls, composed, condition_state, conditions, deferral, leases, model, wakes
 from .conditions import WatchRefusedError
 from .store import WATCH_EVENTS, WATCH_WAKES
 
@@ -775,6 +775,10 @@ def record(conn: sqlite3.Connection, watch: sqlite3.Row) -> dict:
         "state": str(watch["state"]),
     }
     checks = condition_state.record(checked(watch))
+    if watch["state"] == "waiting":
+        shown["wake"] = wakes.of(
+            conn, str(watch["session_id"]), str(watch["since"]), str(watch["expires_at"])
+        )
     if watch["state"] == "waiting" and checks is not None:
         shown["checked"] = checks
     if watch["state"] != "waiting":

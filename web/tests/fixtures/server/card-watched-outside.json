@@ -608,6 +608,10 @@
             "since": "2026-01-02T03:04:05Z",
             "expires_at": "2026-01-02T03:04:05Z",
             "state": "waiting",
+            "wake": {
+              "will": false,
+              "reason": "no_hooks"
+            },
             "checked": {
               "at": "2026-01-02T03:04:05Z",
               "next_at": "2026-01-02T03:04:05Z",
@@ -646,6 +650,10 @@
             "since": "2026-01-02T03:04:05Z",
             "expires_at": "2026-01-02T03:04:05Z",
             "state": "waiting",
+            "wake": {
+              "will": false,
+              "reason": "no_hooks"
+            },
             "checked": {
               "at": "2026-01-02T03:04:05Z",
               "next_at": "2026-01-02T03:04:05Z",
@@ -683,6 +691,10 @@
             "since": "2026-01-02T03:04:05Z",
             "expires_at": "2026-01-02T03:04:05Z",
             "state": "waiting",
+            "wake": {
+              "will": false,
+              "reason": "no_hooks"
+            },
             "checked": {
               "at": "2026-01-02T03:04:05Z",
               "next_at": "2026-01-02T03:04:05Z",
