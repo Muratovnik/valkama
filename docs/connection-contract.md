@@ -747,6 +747,8 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `task_moved_to` | `reference`, `goal`, `state` (the state's key), `title`: an agent moves a task in a goal to a state |
 | `goal_proposed`, `goal_came_back` | `reference`, `title`: an agent proposes a goal; a goal came back from being put off |
 | `put_off_asked` | `reference`, `kind` (`goal` or `stage`), `title`, `until` (a day, a time or a reference, or `null`), `comments` (a count of new comments, or `null`; with `until` a day or time, whichever comes first), `reason`, `then` (`work` or `ask`; absent on one asked before schema 37) |
+| `put_off_when_asked` | as `put_off_asked`, and `when` (`{key, values}` of a watch's condition): it also comes back when that comes |
+| `put_off_when_came` | `reference`, `outcome` (`{key, values}` of a watch's outcome), `note` (untrusted text, or `null`): its wait for a condition is over |
 | `put_off_came` | `reference`, and what came: the moment `until`, the count `comments` or the item `item`, the other two `null` |
 | `cancel_asked` | `reference`, `point` (`cancel_outside` or `cancel_shared`), `title`, `reason` or `null`, `sessions_asked`, `objections` (`[{session, reason}]`), `unanswered` (sessions) |
 | `cancel_consent` | `reference`, `title`, `reason` or `null`: asked of a session at work |
@@ -754,6 +756,7 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `steps_asked` | `reference`, `kind`, `title`, `removed` (texts), `rewritten` (`[{from, to}]`), `reason` |
 | `group_asked` | `count`, `title` |
 | `watch_fired` | `reference`, `condition` (the watch's `condition_message`): a watch set to ask the owner fired |
+| `watch_ended` | `reference`, `condition`, `outcome` (`{key, values}` of a watch's outcome): such a watch ended without its condition |
 
 | Key of an option's action | Values |
 | --- | --- |
@@ -761,6 +764,7 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `close` | `reference`, `title`, `state`, `summary` (`{done, next, why?, friction?}`) |
 | `tick` | `reference`, `title`, `step` (the step's text) |
 | `defer` | `reference`, `title`, `until`, `reason`, `then` (absent on one asked before schema 37) |
+| `defer_when` | as `defer`, and `when` (`{key, values}` of a watch's condition) |
 | `link`, `unlink` | `reference`, `title`, `kind`, `other` |
 
 | Key of a decision | Values |
@@ -770,12 +774,13 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `cancelled` | `reference`, `question` (the answered question it follows, or `null`) |
 | `closed` | `reference` |
 | `put_off` | `reference`, `until`, `comments`, as `put_off_asked` has them, `reason` |
+| `put_off_when` | the same, and `when` (`{key, values}` of a watch's condition) |
 | `steps` | `changes` (`[{change, before, after}]`, `change` `removed`, `rewrote` or `clarified`), `reason` or `null` |
 | `chose` | `labels` |
 | `group` | `title`, `answer` (`do`, `later` or `drop`), `count` |
 
-A watch's condition is composed each time the item is read, from the watch's row, and its
-key is the condition's own name, `on`:
+A condition, of a watch or of put-off work, is composed each time the item is read, from the
+row, and its key is the condition's own name, `on`, or for `github` and `http` the form of it:
 
 | Key of a watch's condition | Values |
 | --- | --- |
@@ -785,6 +790,11 @@ key is the condition's own name, `on`:
 | `moment` | `at` (the stored time), `quota` (`true` for a quota window's reset) |
 | `signal` | `signal` (the signal's name) |
 | `script` | `command` (its arguments in a line, shortened), `every` (minutes): only on a watch an earlier build set |
+| `github_commit` | `repository`, `commit`: its checks finish |
+| `github_release` | `repository`, `tag`: something newer is released |
+| `github_thread` | `target` (`owner/name#7`), `what` (`pr` or `issue`), `awaits` (`merged`, `closed` or `answered`) |
+| `package` | `registry` (`npm` or `pypi`), `name`, `version`, `newer` (`true` for newer than it, `false` for it or newer) |
+| `page` | `url`, `test` (`exists`, `contains`, `equals`, `at_least` or `changed`), `field` (a JSON Pointer, or `null` for the page's text), `value` (`null` for `exists`) |
 | `unknown` | `kind`: a condition another build of Valkama knows, by its name |
 
 How a watch ended is composed when it ends and stored with it (`outcome_key` and
@@ -805,10 +815,20 @@ and on one that ended by the owner's word on its script, which schema 37 no long
 | `closed` | `reference`, `closed` (the state's key it closed in), `state`: expired, the item closed elsewhere |
 | `unanswerable` | `status` (`declined`, `expired` or `deleted`): expired, the question will not be answered |
 | `not_waiting` | none: expired, the question whose silence it waited for no longer waits |
+| `checks` | `repository`, `commit`, `result` (`passed` or `failed`), `failed` (the first names), `failures`, `total`, `url`, `did`: fired, the checks finished |
+| `github_ended` | `target`, `how` (`merged` or `closed`), `url`, `did`: fired |
+| `github_answered` | `target`, `by`, `url`, `did`: fired |
+| `github_missed` | `target`, `how`, `awaits`, `url`: expired, it ended so that what was awaited will not come |
+| `released` | `repository`, `tag`, `url`, `did`: fired |
+| `published` | `registry`, `name`, `version`, `url`, `did`: fired |
+| `page` | `url`, `test`, `field`, `value` (what stood there or the title, or `null`), `did`: fired |
+| `unreadable` | `error` (`{key, values}`, below), `since`, `gone`: expired, it could not be read for a day, or at once where it is `gone` |
 | `cancelled` | `by` (`owner` or `session`, the one that set it) |
+| `item_closed` | none: cancelled, the item it stood on closed |
 
-`did` is what a fired watch's action did, `null` for a watch that only wakes, or
-`{"key": …, "values": {…}}`:
+`did` is what a watch's action did, `null` for a watch that only wakes, or
+`{"key": …, "values": {…}}`. A watch that expired carries it only where its action did
+something. Put-off work that came back for its condition keeps the same keys, `did` `null`:
 
 | Key of what a watch did | Values |
 | --- | --- |
@@ -816,6 +836,24 @@ and on one that ended by the owner's word on its script, which schema 37 no long
 | `to_triage` | none: the item went back to triage |
 | `in_triage`, `closed`, `no_triage` | none: the item stayed, as it stood in triage already, is closed, or its workflow reaches no triage from where it stands |
 | `refused` | `refusal` (the refusal's text as the service wrote it): the move back to triage was refused |
+
+How the checks of a condition go is said the same way, in `seen_message` and
+`error_message` of [`checked`](#conditions-of-the-world-outside):
+
+| Key of what stands there | Values |
+| --- | --- |
+| `checks` | `done`, `total` |
+| `open`, `none` | none: the pull request or issue is open; nothing stable was released |
+| `version` | `version` |
+| `missing` | `status`: no page yet, 404 or 410 |
+| `page`, `value` | `title`; `value` of the field |
+
+| Key of why it could not be read | Values |
+| --- | --- |
+| `status` | `status` |
+| `timeout`, `network`, `redirects`, `large`, `address`, `limited`, `shape`, `not_json`, `robot`, `broken` | none: too slow, unreachable, redirects that never end, too large, an address that cannot be read, GitHub's limit, another shape, no JSON, a page for robots, a fault of Valkama's own |
+| `private` | `host`: no public address |
+| `no_field`, `no_version` | `field`; `value`, which is no number and no version |
 
 A key or a value not in these lists is new in a release of the server and the web
 together.
@@ -4472,18 +4510,70 @@ with `a watch ended: <watch_id>` where the watch expired.
 A watch fires once: the UPDATE that ends it requires it to be waiting, and its event
 and its action are written in the same transaction. A state and an answer are read at
 the end of the write that makes them, whichever path wrote its `transitioned` or
-`request_answered`; a moment, a silence and an expiry are the [sweep's](#the-planning-sweep).
+`request_answered`; a moment, a silence and an expiry are the [sweep's](#the-planning-sweep), and
+a condition outside Valkama its [checks'](#conditions-of-the-world-outside).
+A watch that expires carries its action out as one that fired does: what it waited for did
+not come, and somebody must hear of it. A close of the item cancels every watch left on it
+(`item_closed`), and does none of their actions.
 What a watch's action writes fires no other watch. A watch's end wakes the session that
 set it, where its client is still open, whatever else it hears of the item, outside the hourly limit of other sessions'
 wakes, and the item's other holders within that limit, unless `wakes` is `setter`.
 
 Refusals: `watch_impossible` (400) for a condition that cannot come or has come
-already, `watch_session_limit` (429) past 10 waiting for one session,
+already, `condition_unreadable` (400) for one of the world outside that could not be read
+as it was set, `watch_session_limit` (429) past 10 waiting for one session,
 `watch_item_limit` (429) past 20 on one item, `watch_needs_session` (403) for a call
 that proved no agent session, `watch_not_found` (404), `watch_not_yours` (403) for an
-agent cancelling another session's watch, and `signal_unexpected` (409) for a signal no
-waiting watch expects. `valkama signal <item> <name> [--note <text>]` sends a signal
-from the command line and exits 1 on a refusal.
+agent cancelling another session's watch, and `signal_unexpected` (409) for a signal that neither a
+waiting watch nor the put-off item expects. `valkama signal <item> <name> [--note <text>]`
+sends a signal from the command line and exits 1 on a refusal. Its answer is `signal`,
+`fired` (the watches) and `returned` (whether the put-off item came back, or its owner was
+asked).
+
+#### Conditions of the world outside
+
+A watch's `on`, and the `on` of a put-off's [`when`](#putting-work-off), takes three kinds
+that Valkama reads over the network: `github`, `package` (npm and PyPI) and `http`, a public
+`https` page or its JSON. The [skill's table](../server/skill/valkama/references/watches.md#setting-a-watch)
+gives the fields of each form; a wrong call is answered with the same forms. `every_minutes`,
+5 to 1440, sets how often one is read.
+
+**As it is set** it is read once, before the write and outside any transaction, at most five
+conditions a call and ten seconds an address. One that has come already, or cannot be read,
+is refused and nothing is written; a page waited for by `url` alone may answer 404. The
+answer to an agent carries `untrusted_preview`, the start of a page's text, beside the
+condition, and never again after that. A waiting watch and `deferred.when` carry `checked`:
+
+| Field | What it says |
+| --- | --- |
+| `at`, `next_at` | when it was last read, and when it is read next |
+| `seen`, `seen_message` | what stood there, in words and by its key and values; `null` before the first read |
+| `error`, `error_message`, `error_since` | why the reads since that moment failed; `null` while they do not |
+
+**While it waits** one process of the store reads what is due, once a minute, on a thread of
+its own (`valkama-condition-checks`) in every process that runs the
+[planning sweep](#the-planning-sweep), under the lease `condition-checks`. The same address
+asked by several conditions is read once a pass. The outcome is written as a call of
+`valkama` under the tool `condition-check`, only while the row is the one that was read, so
+two checks at once bring one outcome.
+
+| What a read finds | What follows |
+| --- | --- |
+| it came | the watch fires, the put-off work comes back |
+| it never will, such as a pull request closed without a merge | the watch expires, the put-off work comes back, with that outcome |
+| no answer, a timeout, a 5xx, a 403, another shape | nothing: it is read again after 5 minutes, then twice as long each time up to an hour. After six failures in a row over 24 hours of the machine's work it ends as `unreadable` |
+| 401, 404 or 410 on two reads in a row | it ends as `unreadable`, `gone`; for a page waited for by `url` alone 404 and 410 mean not yet |
+| GitHub's limit on requests | it waits until the limit resets, which is no failure |
+
+The checks of a commit count as finished on two reads that found the same finished set, so
+a check added late is not missed. An expiry that passed while the machine was off waits for
+one check first.
+
+Requests are reads with the client name `valkama` and nothing about the machine or its
+owner. An address is resolved first and refused unless every address it has is public, on
+each redirect too, and the connection goes to the address that was checked. GitHub is read
+through `gh` where it is installed and signed in, and otherwise as anyone may read it;
+Valkama neither stores nor writes down its token.
 
 `POST /api/planning/work-item/watch/cancel` takes the browser's credential and
 `{"id": "MAIN-20", "watch_id": "…"}`, cancels that waiting watch whoever set it, and
@@ -4527,7 +4617,7 @@ lapses by the [rules of leases](#who-holds-a-claim-or-a-step).
 
 #### Scripts of watches
 
-No watch takes `script` in this version. Setting one is refused as `invalid_request` (400),
+No watch and no put-off takes `script` in this version. Setting one is refused as `invalid_request` (400),
 and the message says what to do instead: have your own process run `valkama signal <item>
 <name>` once the condition holds, and wait for it with `{"on": "signal", "signal": "<name>"}`.
 
@@ -4707,7 +4797,7 @@ records its summary and moves its state. It takes `id`, `author`, `expected_revi
 | `summary` | `{done, next, why?, friction?, list?, mentions?}` | `/summary` |
 | `triage_seen` | `true` or `false`; not with `transition`, `defer` or `move_out` | only here, see [The triage stack](#the-triage-stack) |
 | `transition` | `{state, reason?, force?, acceptance?, to_check?, cancels?}` | `/transition` |
-| `defer` | `{until, reason, then?, force?}`, or on an item put off already any one of `until`, `reason` and `then`; not with `transition`, `move_out` or `convert` | `/defer`, see [Putting work off](#putting-work-off) |
+| `defer` | `{until, reason, then?, when?, force?}`, or on an item put off already any one of `until`, `reason`, `then` and `when`; not with `transition`, `move_out` or `convert` | `/defer`, see [Putting work off](#putting-work-off) |
 | `move_out` | `{reason, force?}`; not with `transition`, `defer` or `convert` | `/move-out`, see [Moving work out of a goal or stage](#moving-work-out-of-a-goal-or-stage) |
 | `start` | `{when, words}`: `when` is `word` or `now`; on an accepted open goal or stage only | only here, see [A goal that waits for the owner's word](#a-goal-that-waits-for-the-owners-word) |
 
@@ -5613,7 +5703,7 @@ A pass runs its steps in order, each in a transaction of its own:
 | `waiting` | leaves [words waiting](#words-that-wait-for-a-session) on a goal or stage that a session stopped working on while its claim, step or subscription still stands -- it ended, or went quiet past the lease -- once no live session works there; the words are what a person did there after that session's last call, and they wait under a call of `valkama` with the tool `waiting-recovery` |
 | `subscriptions` | removes every [subscription](#subscriptions) and mute whose session lapsed |
 | `returns` | brings back [work put off](#putting-work-off) whose day or time passed, or whose item closed by a path that did not bring it back, one call of `valkama` under the tool `deferral-return` per item |
-| `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose condition can no longer come, or whose time ran out, one call of `valkama` under the tool `watch` per watch |
+| `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose condition can no longer come, or whose time ran out, and cancels those left on a closed item, one call of `valkama` under the tool `watch` per watch |
 | `outcomes` | puts a blocked task nobody holds back in the queue when a watch on it fired or expired and [nobody saw the outcome](#outcomes-nobody-took-up), one call of `valkama` under the tool `watch-outcome` per task |
 | `commits` | takes the commit records no client hook took within an hour, each decided by its session, and deletes those that change nothing, as the [hook contract](hook-contract.md#taking-the-records) describes; a record it applied is deleted at the next pass |
 | `confirmations` | asks the owner to confirm a goal or stage that awaits confirmation with no live session working there, or unconfirmed a day after its wait began, once in a period of waiting, under the tool `confirmation-question`; and records the wait, with its event, of one a write left unrecorded (see [Completing a goal or stage](#completing-a-goal-or-stage)) |
@@ -6115,7 +6205,7 @@ becomes one with convert {to: task}, and goal or stage follows from the parent`.
 ### Putting work off
 
 Work that is to wait is put off by the `defer` group of `apply_work_item_changes`
-or `POST /api/planning/work-item/defer` with `{id, until, reason, then?, force?,
+or `POST /api/planning/work-item/defer` with `{id, until, reason, then?, when?, force?,
 expected_revision?, author?}`. A `transition` into a `deferred` state is refused,
 naming `defer`. `until` is one of:
 
@@ -6141,8 +6231,17 @@ claims end (`released`), as on every move there, and it shows no `acceptance` wh
 waits: the basis and its date are kept with the condition, through another put-off too,
 and given back as it returns.
 
+`when` names a condition that brings the work back before the day in `until`, which it needs
+beside it (a day or time, with a count too): `{"on": "github", …}`, `package`, `http`
+([conditions of the world outside](#conditions-of-the-world-outside)) or `signal`. Another
+kind is refused with what to use instead: `for state, name the item in until, which waits for
+its close`. A condition that will never come, or can no longer be read, brings the work back
+too, with that outcome. No limit of a session counts them.
+
 An item put off already stays where it is, and only what the call names changes: `then`
-alone, `reason` alone, or a new `until`, which starts a count of new comments anew. What
+alone, `reason` alone, `when` alone, which replaces the condition, or a new `until`, which
+starts a count of new comments anew and, sent without `when`, takes the condition away, as a
+warning of the answer says. What
 the owner chose for `then`, in the form, by an option or by an answer that put the work
 off, an agent's call does not change: `[deferral] the owner chose what is done once
 MAIN-12 comes back: only they change then; send until or reason without it`. The answer adds `deferred`, and `applied.defer` of a batch says `state`,
@@ -6162,12 +6261,14 @@ The full record and the card of an item put off carry `deferred`:
 | `until`, `until_comments`, `until_item` | the moment it comes back, the count of new comments it waits for, or both, whichever comes first; or the reference of the item it waits on alone. What it does not wait on is `null` |
 | `reason`, `since`, `by` | why, when and who put it off: `by` is `{author, session_id}` of that call; the card leaves these to the history |
 | `reached_at` | when its condition came while the owner is asked whether to take it up; otherwise `null` |
+| `when` | the condition beside its `until`, or `null`: `on`, `condition` in words and `condition_message`, `since`, and `checked`, `null` for a signal |
 | `then` | what was chosen: `work` or `ask`; `null` on work put off before schema 37 |
 | `comes_back` | what will happen once the condition comes, as the tree and the owner's settings stand now: `ready`, `question` (the owner is asked) or `triage` |
 
 **Coming back.** The work comes back when its day or time passes, read by the
 sweep's `returns` step and by `claim_ready_work_item` for its space before it reads
-the queue; in the write of the comment that reaches its count, as that write ends,
+the queue; in the write that settles the check of its `when`, or of the signal it waits for;
+in the write of the comment that reaches its count, as that write ends,
 and at the sweep's next pass for a comment the store holds by another path; and in
 the write that completes, cancels or deletes the item it waits on. A count and a moment come back
 on whichever came first: a moment that passed before the comment that reaches the
@@ -6191,20 +6292,23 @@ the work in `triage` under a goal is taken on only as
 [acceptance](#the-work-model) says. The move
 has the `transitioned` detail `ready: returned, date 2026-12-01` or `triage: returned,
 date 2026-12-01`, or the `opened` detail `returned, date 2026-12-01`, and beside it a `returned` event whose detail is `date
-2026-12-01`, `comments 3`, `completed MAIN-12`, `cancelled MAIN-12` or `deleted
-MAIN-12`. The store keeps that event's key and values (`work_item_return_outcomes`), in
+2026-12-01`, `comments 3`, `completed MAIN-12`, `cancelled MAIN-12`, `deleted
+MAIN-12`, or `condition ` and what came of its `when`, with `; note (untrusted text): …`
+where a note came with it. The store keeps that event's key and values (`work_item_return_outcomes`), in
 the form of a [composed text](#texts-the-service-composes): `put_off_date` with `until`,
 `put_off_comments` with `comments`, or `put_off_item` with `reference` and `how`
-(`completed`, `cancelled` or `deleted`). While a move to `triage` is its newest, its record carries `returned`: `because`
-(`date`, `comments`, `completed`, `cancelled` or `deleted`), the `item`, `null` for
-a date or a count, and `at`. A
+(`completed`, `cancelled` or `deleted`), and for a `when` the key and values of
+[a watch's outcome](#texts-the-service-composes), with the note. While a move to `triage` is its newest, its record carries `returned`: `because`
+(`date`, `comments`, `condition`, `completed`, `cancelled` or `deleted`), the `item`, `null`
+for a date, a count or a condition, and `at`. A
 close or a delete that brought work back answers with `brought_back`, the
 references it brought back; `returned` is only ever the record above.
 
 Where the owner is asked, the item stays put off with `reached_at` set, and Valkama asks them
 a question of purpose `return`: `MAIN-12 was put off until 2026-12-01; that
 has come. Do it, put it off again, or drop it.` (`until 3 new comments` for a
-count). It is asked once: the item waited on closing again, or being deleted, or
+count; `MAIN-12 was put off, and its wait is over: …` for its `when`, whose outcome is kept
+and comes with the work once they answer). It is asked once: the item waited on closing again, or being deleted, or
 more comments, asks nothing more. A delete of that item, before
 or after its close, leaves `until` at the moment the condition came and
 `until_item` `null`. Its one required choice, `answer`,
@@ -6221,7 +6325,8 @@ and its move anywhere but a cancelled state, is refused with
 `acceptance_question`, which `force` does not carry.
 
 A claim, or any move out of `deferred`, a cancel included, ends the condition and
-withdraws its question; moving the item under another parent keeps them. A comment
+withdraws its question; moving the item under another parent keeps them, and so does a launch
+that failed. A part split off waits for the same condition; a merge keeps the survivor's. A comment
 that reaches the count, or finds the day passed, in the same `apply_work_item_changes`
 as a claim, a `transition` or a new `defer` brings nothing back and asks nothing: the
 write ends with the item where its own move put it, and that move ended or replaced
