@@ -4,8 +4,8 @@ One row per item holds three columns: its title, its description, and `notes` --
 its labels, source, the ids of its projects and its summary, and the text of its
 comments and its questions with their current answers.
 `search_work_items` matches every word of a query anywhere in that row and ranks
-first the hits whose title holds the most of the words, then by bm25 with the title
-weighing three times the rest. The pick by any word (`any_rows`) reads the title and
+first the hits whose title holds the most of the words, among those the open items, then
+by bm25 with the title weighing three times the rest. The pick by any word (`any_rows`) reads the title and
 description alone: `similar` names with it the open items of a space reading like a
 new item's title, and a search adds it when every word found little.
 
@@ -896,8 +896,9 @@ def search_rows(
 ) -> list[sqlite3.Row] | None:
     """The items holding every stem, best first, or None when the index cannot be read.
 
-    Best is the item whose title holds the most of the stems, then bm25 over every
-    column with the title weighing three times the rest. `label` keeps the items
+    Best is the item whose title holds the most of the stems, among equals an open one,
+    then bm25 over every column with the title weighing three times the rest: work done
+    long ago stood above the task at hand that reads the same. `label` keeps the items
     that carry it themselves, `closed` the closed items, or with False the open
     ones, and `among` the items it names by id."""
 
@@ -905,7 +906,7 @@ def search_rows(
     return _matching(
         conn,
         _expression(found, " "),
-        f"({tiers}) DESC, {_EVERY_COLUMN}",
+        f"({tiers}) DESC, s.is_terminal, {_EVERY_COLUMN}",
         tuple(f'title : "{stem}"*' for stem in found),
         space_id=space_id,
         limit=limit,

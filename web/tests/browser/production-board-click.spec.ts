@@ -16,7 +16,7 @@ import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { centre, MOVE_CONFLICT, openBoard, serve } from './boardPage.ts'
+import { centre, dropMark, MOVE_CONFLICT, openBoard, serve } from './boardPage.ts'
 import { frames } from './frames.ts'
 import { test } from './test.ts'
 
@@ -37,20 +37,13 @@ async function pickUp(page: Page, where: Locator) {
   return { x, y }
 }
 
-/** The library's beat has read the pointer over another stack: the tile stands there. */
+/** The stack the tile stands in. */
 const standsIn = (where: Locator, state: string) =>
   expect(where.locator(`ul[data-state="${state}"] > li[data-reference="${HELD}"]`)).toBeAttached()
 
 /** Every way a drag can end, each with the pointer where a hand would leave it. */
 const ENDINGS: Record<string, (page: Page, where: Locator) => Promise<void>> = {
-  'in another column, read by the board': async (page, where) => {
-    await pickUp(page, where)
-    const to = await centre(where.locator('ul[data-state="dev"]'))
-    await page.mouse.move(to.x, to.y, { steps: 12 })
-    await standsIn(where, 'dev')
-    await page.mouse.up()
-  },
-  'in another column, before the board read it': async (page, where) => {
+  'in another column': async (page, where) => {
     await pickUp(page, where)
     const to = await centre(where.locator('ul[data-state="dev"]'))
     await page.mouse.move(to.x, to.y)
@@ -84,9 +77,10 @@ const ENDINGS: Record<string, (page: Page, where: Locator) => Promise<void>> = {
     await pickUp(page, where)
     const to = await centre(where.locator('ul[data-state="dev"]'))
     await page.mouse.move(to.x, to.y, { steps: 12 })
-    await standsIn(where, 'dev')
+    await expect(dropMark(page)).toHaveAttribute('data-state', 'dev')
     await page.keyboard.press('Escape')
     await expect(page.locator('[data-drag-ghost]')).toHaveCount(0)
+    await expect(dropMark(page)).toHaveCount(0)
     await standsIn(where, 'backlog')
     await expect(tile(where, HELD).locator('.tile-open')).toBeFocused()
     await page.mouse.up()
@@ -95,11 +89,9 @@ const ENDINGS: Record<string, (page: Page, where: Locator) => Promise<void>> = {
 }
 
 /**
- * Where a hand aims at a tile: where it stands once the board has stopped. A tile below one
- * the library read away from its stack glides up into the room it left for 150 ms after the
- * release, and a press aimed at it mid-glide came down on the stack between two tiles; a
- * neighbour gliding down past a tile that came in above it lay over that tile, and the
- * press opened the neighbour.
+ * Where a hand aims at a tile: where it stands once the board has stopped. A dropped tile
+ * glides to its place after the release, over the tiles on its way, and a press aimed at one
+ * of them mid-glide opened the other.
  */
 async function aimAt(target: Locator) {
   await expect.poll(() => target.evaluate(standsClear)).toBe(true)
@@ -181,7 +173,7 @@ for (const shape of [
     }) => {
       const writes = await board(page, { message: REFUSAL })
       const where = whereOf(page)
-      await ENDINGS['in another column, read by the board'](page, where)
+      await ENDINGS['in another column'](page, where)
       await expect.poll(() => writes.length).toBe(1)
       await expect(page.locator('.notice')).toContainText(MOVE_CONFLICT)
       await expect(page.locator('.drawer')).toHaveCount(0)
@@ -194,8 +186,8 @@ for (const shape of [
   }) => {
     const writes = await board(page)
     const where = whereOf(page)
-    // Chromium sends none, because the element the press went down on has moved; the
-    // standard leaves that open. So the click is sent here, in the release's own task, on
+    // Chromium sends one where the press and the release met on one element, and other
+    // browsers may send more. So the click is sent here, in the release's own task, on
     // a tile that stayed in its stack: one that went to another is drawn anew, and no
     // release's click can land on an element the press did not go down on.
     await page.evaluate((held) => {

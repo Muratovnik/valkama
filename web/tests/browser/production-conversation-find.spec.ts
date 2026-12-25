@@ -1,7 +1,8 @@
 /**
  * The find of a conversation in a browser: Ctrl+F, or the glass in the head, opens its bar over the
  * messages; the match nearest above the reader comes first and Enter goes up from it, past what the
- * page holds as well; each match stands in the middle of the messages, marked and clear of the bar;
+ * page holds as well; each match stands in the middle of the messages, marked and clear of the bar,
+ * one inside a message shown by its first lines too;
  * and Escape takes the marks away and gives the focus back.
  *
  * Served eight turns, each answered at length, of which a read brings two.
@@ -9,7 +10,8 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { answered, openPaged } from './pagedConversation.ts'
+import { stillFrames } from './longSpace.ts'
+import { answered, asked, openPaged } from './pagedConversation.ts'
 import { test } from './test.ts'
 
 /** The marks of the current match: whose words they are in, and where. */
@@ -28,7 +30,7 @@ const currentMarks = (page: Page) =>
   )
 
 /** The current match is this answer's, brought to the middle of the messages, clear of the bar. */
-async function expectCurrent(page: Page, panel: Locator, turn: number, words: string) {
+async function expectCurrent(page: Page, panel: Locator, held: string, words: string) {
   const feed = panel.locator('[data-conversation-feed]')
   await expect
     .poll(async () => {
@@ -37,8 +39,8 @@ async function expectCurrent(page: Page, panel: Locator, turn: number, words: st
       const [{ box, entry } = { box: null, entry: '' }] = marks
       const middle = box && room && (box.top + box.bottom) / 2 - (room.y + room.height / 2)
       return { entry, marks: marks.length, offMiddle: middle === null || Math.abs(middle) > 1 }
-    }, `the match in answer ${turn}`)
-    .toEqual({ entry: answered(turn), marks: 1, offMiddle: false })
+    }, `the match in ${held}`)
+    .toEqual({ entry: held, marks: 1, offMiddle: false })
   const [mark] = await currentMarks(page)
   expect(mark.text).toBe(words)
   const bar = await panel.getByRole('search').boundingBox()
@@ -75,23 +77,23 @@ for (const { count, field, latest, locale, open, width } of [
     await input.fill('line 30.')
     const status = bar.getByRole('status')
     await expect(status).toContainText(count(8))
-    await expectCurrent(page, panel, 8, 'line 30.')
+    await expectCurrent(page, panel, answered(8), 'line 30.')
 
     await page.keyboard.press('Enter')
     await expect(status).toContainText(count(7))
-    await expectCurrent(page, panel, 7, 'line 30.')
+    await expectCurrent(page, panel, answered(7), 'line 30.')
     expect(read.filter((cursor) => cursor.startsWith('at:'))).toEqual([])
 
     // The sixth answer is before what was read, and the conversation opens at it.
     await expect(entry(answered(6))).toHaveCount(0)
     await page.keyboard.press('Enter')
     await expect(status).toContainText(count(6))
-    await expectCurrent(page, panel, 6, 'line 30.')
+    await expectCurrent(page, panel, answered(6), 'line 30.')
     expect(read.filter((cursor) => cursor.startsWith('at:'))).toEqual(['at:6'])
 
     await page.keyboard.press('Shift+Enter')
     await expect(status).toContainText(count(7))
-    await expectCurrent(page, panel, 7, 'line 30.')
+    await expectCurrent(page, panel, answered(7), 'line 30.')
 
     await input.fill('line 99.')
     await expect(status).toContainText(latest)
@@ -119,3 +121,37 @@ test('the glass in the head opens the find, and a word on screen is marked where
   // It was in sight already, so nothing moved.
   expect(await feed.evaluate((node) => node.scrollTop)).toBe(before)
 })
+
+/** Whether the current match stands whole in the messages. */
+const inTheFeed = async (page: Page, feed: Locator) => {
+  const [mark] = await currentMarks(page)
+  const room = await feed.boundingBox()
+  return Boolean(mark && room && mark.box.top >= room.y && mark.box.bottom <= room.y + room.height)
+}
+
+// Opened to its end, the message grows under a reader who follows the conversation: the one line
+// comes into sight by that growth alone, the other is gone to.
+for (const line of [20, 40])
+  test(`a reader at the end is taken to line ${line} of a message shown by its first lines`, async ({
+    page,
+  }) => {
+    const long = Array.from({ length: 60 }, (_, at) => `Asked in line ${at + 1}.`).join('\n\n')
+    const { entry, panel } = await openPaged(page, { questions: { 8: long }, width: 1534 })
+    const feed = panel.locator('[data-conversation-feed]')
+    await feed.focus()
+    await page.keyboard.press('End')
+    await expect
+      .poll(() => feed.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop))
+      .toBeLessThan(1)
+    const folded = await entry(asked(8)).evaluate((row) => row.clientHeight)
+
+    await page.keyboard.press('Control+f')
+    await panel.getByRole('search').getByRole('textbox').fill(`asked in line ${line}.`)
+    await expect.poll(() => inTheFeed(page, feed)).toBe(true)
+    // It stands there once the message has opened to its end.
+    await expect
+      .poll(() => entry(asked(8)).evaluate((row) => row.clientHeight))
+      .toBeGreaterThan(folded * 2)
+    await stillFrames(page)
+    expect(await inTheFeed(page, feed)).toBe(true)
+  })

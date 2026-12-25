@@ -61,6 +61,7 @@ const {
   paused,
   openAt,
   hasEarlier,
+  fromEnd,
   away,
   unread,
   skipped,
@@ -144,6 +145,7 @@ const find = useTranscriptFind({
   entries,
   openAt,
   target: props.target,
+  tellPlace: scrolled,
   view: { feed, list, root },
 })
 const { at, close, input, notice, open: finding, opened, searching, step, total, type } = find
@@ -191,6 +193,7 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   <div
     ref="root"
     class="transcript-conversation"
+    :class="{ 'transcript-from-end': fromEnd }"
     data-conversation
   >
     <FindBar
@@ -402,6 +405,12 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   min-width: 0;
   min-height: 0;
   container-type: inline-size;
+}
+
+/* The newest page can be a few lines, its calls folded into one. From the top of the room the
+   page before it moved them down as it came; from the foot it fills the room above. */
+.transcript-from-end {
+  align-content: end;
 }
 
 .transcript-feed {

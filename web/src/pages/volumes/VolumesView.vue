@@ -521,7 +521,7 @@ defineExpose({
 }
 
 .volumes-filter {
-  --size-facet-filter-menu-width: min(24rem, 100%);
+  --size-facet-filter-menu-width: 24rem;
 
   min-inline-size: 10rem;
 }
@@ -541,6 +541,8 @@ defineExpose({
 
 @container (width <= 30rem) {
   .volumes-filter {
+    --size-facet-filter-menu-width: min(24rem, 100%);
+
     grid-area: 2 / 1 / 3 / 4;
     min-inline-size: 0;
   }

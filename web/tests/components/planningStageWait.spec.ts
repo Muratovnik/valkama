@@ -197,6 +197,8 @@ it('pauses staged goal reads and list shortcuts while a chain covers the list', 
 it('keeps the original list row mounted until the restored chain finishes reading', async () => {
   const wrapper = workspace({ view: 'list' })
   try {
+    // The rows stand once the list has read its own width, a flush after its outline goes.
+    await nextTick()
     const state = { view: 'list', chain: 'MAIN-12', chain_scope: 'tree', query: 'MAIN-12' }
     await wrapper.setProps({ routeState: state })
     const row = wrapper.get<HTMLElement>('.list-open')

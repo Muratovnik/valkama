@@ -110,18 +110,21 @@ describe('the Volumes page’s numbers', () => {
     )
   }
 
-  it('says under what was closed how many goals and stages its figure holds', async () => {
+  it('says under a figure how many goals and stages it holds beside its tasks', async () => {
     const answer = volumesAnswer({ categories: { completed: 5, active: 2 } })
-    for (const row of answer.volumes.counts.categories) Object.assign(row, { goals: 2, stages: 1 })
+    for (const row of answer.volumes.counts.categories) {
+      if (row.category !== 'review') Object.assign(row, { goals: 2, stages: 1 })
+      if (row.category === 'active') Object.assign(row, { stages: 0 })
+    }
     const page = mountPage(volumesDouble(() => answer))
     await flushPromises()
     const under = (key: string) => number(page, key).get('[data-part="under"]').text()
     expect(number(page, 'completed').text()).toContain('Done8')
     expect(under('completed')).toBe('tasks 5, goals 2, stages 1')
     expect(number(page, 'completed').attributes('aria-description')).not.toContain('tasks 5')
-    // An open category keeps its age there, and says what it holds in the hint.
-    expect(under('active')).not.toContain('goals')
-    expect(number(page, 'active').attributes('aria-description')).toContain('tasks 2, goals 2')
+    // An open one says it too, before its age, and names none of what it has none of.
+    expect(under('active')).toMatch(/^tasks 2, goals 2 · up to/u)
+    expect(under('review')).not.toContain('tasks')
   })
 
   it('shows eleven numbers, an open category’s and the first question’s with their age', async () => {
@@ -295,9 +298,7 @@ describe('the Volumes page’s numbers', () => {
         { state },
       )
       await flushPromises()
-      expect(number(page, 'completed').attributes('aria-description')).toBe(
-        'tasks 3, goals 0, stages 0 · Open in the list',
-      )
+      expect(number(page, 'completed').attributes('aria-description')).toBe('Open in the list')
       await number(page, 'completed').trigger('click')
       await number(page, 'cancelled').trigger('click')
       page.unmount()

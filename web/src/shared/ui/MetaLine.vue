@@ -60,9 +60,7 @@ const props = defineProps<{
 const wrote = computed(
   () => props.identity ?? (props.session ? { session_id: props.session } : null),
 )
-const signed = computed(() =>
-  props.phrase || !props.identity || props.identity.agent_id ? props.who : undefined,
-)
+const signed = computed(() => (props.phrase || !props.identity ? props.who : undefined))
 
 const line = useTemplateRef<HTMLElement>('line')
 /** The state starts a line of its own rather than follow the time. */

@@ -4,14 +4,11 @@
  *
  * Nothing places a tile by hand. A tile dragged to another stack ends as a
  * move naming the state it goes to, which the board hands up; a tile dropped
- * back among its own stack's tiles moves nothing. The drop library moves the
- * element it dragged, and a list Vue rendered must not be rearranged under it,
- * so the element goes back where it came from the moment the drop is read; the
- * tile moves when the move comes back down as data. A refused move therefore
- * needs nothing undone, which is what the old drop got wrong: it left the tile
- * in the column the server had just refused. Several stacks share one `group`
- * when a tile may cross between them — the columns of a board, or the cells of
- * one lane.
+ * back over its own stack moves nothing. While it is held it stays where it stands,
+ * faint, and what it would land in is marked (`useTileDrop`), so the drop library
+ * never rearranges a list Vue rendered, and a refused move needs nothing undone.
+ * Several stacks share one `group` when a tile may cross between them — the columns
+ * of a board, or the cells of one lane.
  *
  * The arrows move focus. A stack is one Tab stop — the tile
  * last focused in it — so a board of a thousand tiles is a handful of stops,
@@ -27,8 +24,8 @@
  * its work starts or stops keeps its element, and focus that stood on it. Where
  * it went into a part that is folded, focus goes to that part's head.
  *
- * A stack may draw only its first `limit` tiles. A tile dropped on it lands
- * last until the next read places it, and the completed state's stack, ordered
+ * A stack may draw only its first `limit` tiles. A tile dropped on it stands where it was let
+ * go until the next read places it, and the completed state's stack, ordered
  * by when its items closed, takes it on top, since the newest close leads.
  */
 import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, ref, watch } from 'vue'
@@ -38,6 +35,8 @@ import Sortable from 'sortablejs'
 import type { SortableEvent } from 'sortablejs'
 
 import WorkItemTile from '@/widgets/work-item-views/components/WorkItemTile.vue'
+import { useTileDrop } from '@/widgets/work-item-views/composables/useTileDrop.ts'
+import type { TileDrop } from '@/widgets/work-item-views/composables/useTileDrop.ts'
 import { ordersByClosing } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import { afterRelease, endDropClickWait } from '@/widgets/work-item-views/utils/dropClick.ts'
@@ -46,19 +45,10 @@ import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/wor
 
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { motionOf } from '@/shared/lib/glide.ts'
-import type { Spot } from '@/shared/lib/glide.ts'
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
 import { placeFocus, showAcross } from '@/shared/lib/scriptedFocus.ts'
 import { markDragGhost } from '@/shared/ui/dragGhost.ts'
-
-/** The drop's provisional place, so a lane can expand its destination cell. */
-export interface StackLanding {
-  /** The place on the window the tile was let go over. */
-  from: Spot
-  position: number
-}
 
 const props = defineProps<{
   /** The filter in force, which a tile's chips read. */
@@ -87,7 +77,7 @@ const emit = defineEmits<{
   dragging: [active: boolean]
   filter: [token: WorkFilterToken]
   open: [reference: string]
-  place: [move: BoardMove, landing: StackLanding]
+  place: [move: BoardMove, landing: TileDrop]
 }>()
 
 const list = ref<HTMLElement | null>(null)
@@ -139,23 +129,19 @@ function escape(event: KeyboardEvent) {
   cancelDrag()
 }
 
-function startDrag({ from, originalEvent }: TileDrag) {
-  // Sortable moves the real tile between stacks. If this was the tallest
-  // stack, keep the lane from shrinking out from under the pointer.
-  if (from.classList.contains('lane-stack'))
-    from.style.minHeight = `${from.getBoundingClientRect().height}px`
+const drop = useTileDrop(list)
+
+function startDrag({ originalEvent }: TileDrag) {
   cancelType = originalEvent?.type.startsWith('pointer') ? 'pointercancel' : 'touchcancel'
   window.addEventListener('keydown', escape, true)
   window.addEventListener('blur', cancelDrag)
   if (Sortable.ghost) markDragGhost(Sortable.ghost)
-  // The tiles make room by a transition the library writes inline, so less motion stills it
-  // (`shell.css`).
-  sortable.option('animation', motionOf(from, '--duration-quick').duration)
+  drop.start(originalEvent)
   emit('dragging', true)
 }
 
 function endDrag() {
-  list.value?.style.removeProperty('min-height')
+  drop.end()
   cancelType = undefined
   window.removeEventListener('keydown', escape, true)
   window.removeEventListener('blur', cancelDrag)
@@ -164,38 +150,6 @@ onBeforeUnmount(() => {
   cancelDrag()
   endDrag()
 })
-
-function sameRow(from: HTMLElement, to: HTMLElement) {
-  const row = from.closest('[data-board-row]')
-  return row !== null && row === to.closest('[data-board-row]')
-}
-
-function releasePoint(event?: Event) {
-  if (event instanceof MouseEvent && (event.type === 'pointerup' || event.type === 'mouseup'))
-    return event
-  if (event?.type === 'touchend' && event instanceof TouchEvent) return event.changedTouches[0]
-  return null
-}
-
-/**
- * Sortable previews a stack every 50ms. Only an actual release in the
- * source row can commit a move. The whole cell, including its padding,
- * belongs to its stack. A column owns its header but lanes share theirs.
- */
-function landedIn({ item, originalEvent, from, to }: TileDrag): HTMLElement {
-  const release = releasePoint(originalEvent)
-  if (!release || !props.writable) return from
-  // The element itself is no answer: just read, it is still gliding to its place
-  // and can be passing under the pointer on the way.
-  const pointed = document
-    .elementsFromPoint(release.clientX, release.clientY)
-    .find((element) => !item.contains(element))
-  const surface = pointed?.closest('.lane-cell, .work-item-column')
-  const under = surface?.querySelector<HTMLElement>('.work-item-stack')
-  if (!under || under.dataset.group !== props.group || !sameRow(from, under)) return from
-  if (under !== from && under !== to) under.append(item)
-  return under
-}
 
 /** Until the release is over (`afterRelease`), a click is that release, not a press of its own. */
 function release() {
@@ -206,44 +160,20 @@ function release() {
   })
 }
 
-/**
- * Where the tile's place in its stack is. A quick hand lets go while the library still moves the
- * tile there from the stack it left, and read as it is drawn it would set off from that stack.
- */
-function placeOf(item: HTMLElement): Spot {
-  const { left, top } = item.getBoundingClientRect()
-  const { e, f } = new DOMMatrixReadOnly(getComputedStyle(item).transform)
-  return { left: left - e, top: top - f }
-}
-
-/** The last place of a stack a tile was just dropped on: over the head of its second part, if any. */
-function lastPlace(stack: HTMLElement): number {
-  const head = [...stack.children].findIndex((row) => row.classList.contains('stack-divider'))
-  return head < 0 ? stack.children.length : head + 1
-}
-
-function dropped(event: TileDrag) {
-  const to = landedIn(event)
+function dropped({ item, originalEvent }: TileDrag) {
+  const landing = props.writable ? drop.dropAt(originalEvent) : null
   endDrag()
   emit('dragging', false)
   release()
-  const { from, item } = event
-  const oldIndex = event.oldIndex ?? 0
-  const reference = item.dataset.reference
-  const state = to.dataset.state
-  // The optimistic drop stands last, or first where the newest close leads.
-  const landing = {
-    from: placeOf(item),
-    position: to.dataset.order === 'closing' ? 1 : lastPlace(to),
+  const { reference } = item.dataset
+  if (landing && reference) {
+    const { before, state } = landing
+    emit('place', { before, reference, state }, landing)
+    return
   }
-  // Back where Vue put it; the move is drawn from the data that comes back.
   const focused = document.activeElement
-  item.remove()
-  from.insertBefore(item, from.children[oldIndex] ?? null)
-  if (from === to) {
-    if (focused === document.body || item.contains(focused))
-      placeFocus(item.querySelector<HTMLElement>('.tile-open'), { preventScroll: true })
-  } else if (reference && state) emit('place', { reference, state }, landing)
+  if (focused === document.body || item.contains(focused))
+    placeFocus(item.querySelector<HTMLElement>('.tile-open'), { preventScroll: true })
 }
 
 const sortable = useSortable(list, [], {
@@ -260,7 +190,9 @@ const sortable = useSortable(list, [], {
   fallbackOnBody: true,
   // A hand shakes by a few pixels on a press (`strayPress`): that is a click, not a drag.
   fallbackTolerance: 4,
-  onMove: ({ from, to }) => sameRow(from, to),
+  // The held tile stays in its stack: what it would land in is marked instead.
+  onMove: () => false,
+  onChoose: ({ item, originalEvent }: TileDrag) => drop.hold(item, originalEvent),
   onStart: startDrag,
   onEnd: dropped,
   onUpdate() {
@@ -395,7 +327,6 @@ defineExpose({ focusAt, walkFrom })
     class="work-item-stack"
     :data-state="props.state.key"
     :data-order="order"
-    :data-group="props.group"
   >
     <li
       v-for="item in rows"

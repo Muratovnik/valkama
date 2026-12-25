@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { newestClosedFirst, placeLocally } from '@/widgets/work-item-views/utils/boardOrder.ts'
+import { orderedWork, QUEUE_ORDER } from '@/widgets/work-item-views/utils/workOrder.ts'
 
 import { boardItem, boardWorkflow, references } from './fixtures/board.ts'
 
@@ -38,9 +39,34 @@ describe('a move drawn on the board', () => {
       'MAIN-20',
     ])
     expect(last.find((item) => item.reference === 'MAIN-2')?.state?.key).toBe('todo')
+    // Let go over an item it stands before that one, wherever the order will put it.
+    const over = { before: 'MAIN-11', reference: 'MAIN-2', state: 'todo' }
+    expect(references(placeLocally(space, boardWorkflow, over)).slice(2, 5)).toEqual([
+      'MAIN-10',
+      'MAIN-2',
+      'MAIN-11',
+    ])
     // Into a state that holds nothing yet.
     const empty = placeLocally(space, boardWorkflow, { reference: 'MAIN-1', state: 'done' })
     expect(references(empty).at(-1)).toBe('MAIN-1')
+  })
+
+  it('keeps an item where it was let go in a column sorted by the queue', () => {
+    const queued = [
+      boardItem(1),
+      { ...boardItem(10, 'todo'), queue_order: 4 },
+      { ...boardItem(11, 'todo'), queue_order: 9 },
+    ]
+    const drawn = (before?: string) => {
+      const moved = placeLocally(queued, boardWorkflow, {
+        before,
+        reference: 'MAIN-1',
+        state: 'todo',
+      })
+      return references(orderedWork(moved, QUEUE_ORDER, () => '', { locale: 'en' }))
+    }
+    expect(drawn('MAIN-11')).toEqual(['MAIN-10', 'MAIN-1', 'MAIN-11'])
+    expect(drawn()).toEqual(['MAIN-10', 'MAIN-11', 'MAIN-1'])
   })
 
   it('keeps the accepted open goals, which stand in no state, after the states and in their order', () => {

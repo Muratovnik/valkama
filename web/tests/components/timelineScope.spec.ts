@@ -115,6 +115,14 @@ it('keeps a choice the period holds no work of, under its own name', async () =>
   expect(names().at(-1)).toBe('MAIN-77')
 })
 
+it('names an item by its reference where an earlier link gave its id', async () => {
+  const { names, scope } = await choosing({
+    timeline: { scope: 'goal', references: [GOAL.id ?? ''] },
+  })
+  expect(scope.chosen.value).toEqual([GOAL.reference])
+  expect(names()).toHaveLength(3)
+})
+
 it('keeps the choice before one the link cannot hold, and says why', async () => {
   const chosen: TimelineSelection = { scope: 'items', references: ['MAIN-1', 'MAIN-2'] }
   const { scope, view } = await choosing({ stateBytes: 100, timeline: chosen })

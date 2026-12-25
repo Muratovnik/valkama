@@ -113,10 +113,8 @@ export interface Drag {
   to: Locator
   where: 'bottom' | 'top'
   /**
-   * Come in from the side at the drop's height rather than on a slant. A slant
-   * into another column first crosses the target's upper tiles, and the tile
-   * goes in above the one it crossed, which moves the place the drop was
-   * measured for; a hand corrects for that, a straight line does not.
+   * Come in from the side at the drop's height rather than on a slant, which crosses the
+   * target's upper tiles first.
    */
   level?: boolean
   /** Where the screenshot of the held tile goes, when one is wanted. */
@@ -128,19 +126,13 @@ export interface Drag {
   refused?: boolean
 }
 
-/** Whether the held tile stands in the stack the drag is taking it to, which is never its own. */
-function heldAt(target: Element, { home, reference }: { reference: string | null; home?: string }) {
-  const stack = target.closest('ul')
-  const held = stack?.querySelector(`:scope > li[data-reference="${reference}"]`)
-  return Boolean(stack && held && stack.dataset.state !== home)
-}
+/** The column or cell a held tile would land in, as the board marks it; none where it takes none. */
+export const dropMark = (page: Page) => page.locator('[data-tile-drop]')
 
 /** Drag `from` by the pointer to the top or bottom edge of `to`, a tile or a stack, as a hand does. */
 export async function drag(page: Page, { from, level, midway, refused, to, where }: Drag) {
   const start = await from.boundingBox()
   if (!start) throw new Error('a tile to drag is not on screen')
-  const reference = await from.getAttribute('data-reference')
-  const home = await from.evaluate((node) => node.closest('ul')?.dataset.state)
   await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
   await page.mouse.down()
   // Once a drag is under way every cell of the lane stands as tall as the lane,
@@ -154,12 +146,9 @@ export async function drag(page: Page, { from, level, midway, refused, to, where
   if (level) await page.mouse.move(start.x + start.width / 2 + 8, y, { steps: 8 })
   await page.mouse.move(end.x + end.width / 2, y, { steps: 16 })
   await page.mouse.move(end.x + end.width / 2, y + (where === 'top' ? 1 : -1), { steps: 2 })
-  // The board reads where the pointer is on its own beat, every 50ms, rather than at
-  // each move. A release between readings still lands in the stack under the pointer
-  // (production-board-release holds that), but its place among that stack's tiles is
-  // the last one read. The held tile stands in that stack once it is read, which is
-  // what a hand sees before letting go.
-  if (!refused) await expect.poll(() => to.evaluate(heldAt, { home, reference })).toBe(true)
+  const state = await to.evaluate((node) => node.closest('ul')?.dataset.state ?? '')
+  if (refused) await expect(dropMark(page)).toHaveCount(0)
+  else await expect(dropMark(page)).toHaveAttribute('data-state', state)
   if (midway) {
     // The copy under the pointer is a list item outside its list: no marker.
     const copy = page.locator('[data-drag-ghost]')

@@ -66,7 +66,7 @@ const scopeWords = {
     request: 'This timeline request was rejected. Check the period and what is chosen.',
     scope: 'This choice could not be opened. Choose another conversation, task or goal.',
     retry: 'Retry',
-    states: ['Accepted', 'Ready', 'Done', 'Cancelled'],
+    states: ['Open', 'Ready', 'Done', 'Cancelled'],
   },
   ru: {
     title: 'Хронология',
@@ -86,7 +86,7 @@ const scopeWords = {
     request: 'Запрос хронологии отклонён. Проверьте период и выбранное.',
     scope: 'Не удалось открыть выбранное. Выберите другую беседу, задачу или цель.',
     retry: 'Повторить',
-    states: ['Принято', 'Готово к работе', 'Выполнено', 'Отменено'],
+    states: ['Открыто', 'Готово к работе', 'Выполнено', 'Отменено'],
   },
 }
 

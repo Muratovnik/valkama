@@ -225,6 +225,8 @@ const feedback = computed(() => {
 })
 const truncated = computed(() => !waitHeld.value && Boolean(result.value?.has_more))
 const canExpand = computed(() => truncated.value && Boolean(result.value?.next_cursor))
+/** What more there is stands after the rows from the first page on, the end of the last included. */
+const paged = computed(() => canExpand.value || pageState.value !== null)
 const pageControl = computed(() => ({
   busy: pageWaits.value || undefined,
   label: t(pageState.value === 'failed' ? 'finder.retryMore' : 'finder.expand'),
@@ -630,24 +632,8 @@ function select(target: PlanningTarget) {
             </ul>
           </div>
           <p v-if="truncated && !canExpand">{{ t('finder.truncated') }}</p>
-          <WaitPlace
-            form="options"
-            :waiting="pageWaits"
-          >
-            <p v-if="pageState === 'failed'">{{ t('finder.moreFailed') }}</p>
-            <p v-else-if="pageState === 'added'">
-              {{ t('finder.matchesShown', { count: result?.items.length ?? 0 }) }}
-            </p>
-          </WaitPlace>
           <p v-if="resultsShifted">{{ t('finder.resultsShifted') }}</p>
         </div>
-        <VButton
-          v-if="canExpand"
-          class="finder-more"
-          :aria-disabled="pageControl.busy"
-          @click="expand"
-          >{{ pageControl.label }}</VButton
-        >
         <VButton
           v-if="canRetry"
           class="finder-retry"
@@ -655,6 +641,34 @@ function select(target: PlanningTarget) {
           @click="retrySearch"
           >{{ t('finder.retry') }}</VButton
         >
+      </template>
+      <template #after>
+        <div
+          v-if="paged"
+          class="finder-after"
+        >
+          <VButton
+            v-if="canExpand"
+            class="finder-more"
+            :aria-disabled="pageControl.busy"
+            @click="expand"
+            >{{ pageControl.label }}</VButton
+          >
+          <div
+            class="finder-feedback"
+            role="status"
+          >
+            <WaitPlace
+              form="options"
+              :waiting="pageWaits"
+            >
+              <p v-if="pageState === 'failed'">{{ t('finder.moreFailed') }}</p>
+              <p v-else-if="pageState === 'added'">
+                {{ t('finder.matchesShown', { count: result?.items.length ?? 0 }) }}
+              </p>
+            </WaitPlace>
+          </div>
+        </div>
       </template>
     </CommandList>
     <p class="finder-keyboard">{{ finderMode.keyboard }}</p>
@@ -700,6 +714,11 @@ function select(target: PlanningTarget) {
 .finder-more,
 .finder-retry {
   justify-self: start;
+}
+
+.finder-after {
+  display: grid;
+  gap: var(--space-2);
 }
 
 /* The space and the words after it are one piece of the detail's text, a dot before it. Where

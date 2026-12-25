@@ -8,9 +8,9 @@
  * marked, and its hint what the word means, in the words of the Work bar (`useWorkBarLine`).
  *
  * A category's number counts its tasks, goals and stages, which the board's filter by category
- * shows together; under a filter only tasks match, and the number counts them alone. Done and
- * Cancelled say under the figure how many of each it holds, since the flow under them counts the
- * tasks of the same days alone; the open ones say it in their hint. A number
+ * shows together; under a filter only tasks match, and the number counts them alone. One with a
+ * goal or a stage in it says under the figure how many of each it holds, since the line over the
+ * numbers and the flow under them count tasks alone. A number
  * opens the place that shows exactly what it counts (`volumesTargets`): an open category the board
  * with the page's filter, Done and Cancelled the Work list with the page's filter and the
  * condition «Closed in a period» for its period, «Needs my answer» the questions section. Every
@@ -137,18 +137,18 @@ const unlandedNumber = computed<CountedNumber>(() => {
 const counted = computed<CountedNumber[]>(() => {
   const categories = props.counts.categories.map((row) => {
     const target = categoryTarget(props.scope, row.category, props.view, row.spaces)
-    const parts =
-      row.goals === null || row.stages === null
-        ? ''
-        : t('volumes.numbers.parts', {
-            tasks: n(row.tasks),
-            goals: n(row.goals),
-            stages: n(row.stages),
-          })
+    const goals = row.goals ? t('volumes.numbers.goals', { n: n(row.goals) }) : ''
+    const stages = row.stages ? t('volumes.numbers.stages', { n: n(row.stages) }) : ''
     const age = row.oldest ? words.age(row.oldest.since, props.now) : ''
     const closed = CLOSED.includes(row.category)
-    // What was closed is counted again below, by tasks alone, so the goals in it are named here.
-    const held = row.goals || row.stages ? parts : ''
+    // The line over the numbers and the flow under them count tasks alone, so a number with goals
+    // in it says how many: five goals put off made the numbers add up to five more than the line.
+    const held =
+      goals || stages
+        ? [t('volumes.numbers.tasks', { n: n(row.tasks) }), goals, stages]
+            .filter(Boolean)
+            .join(', ')
+        : ''
     const fresh = row.unreviewed
       ? t('volumes.numbers.new', { count: n(row.unreviewed) }, row.unreviewed)
       : ''
@@ -156,11 +156,10 @@ const counted = computed<CountedNumber[]>(() => {
       key: row.category,
       label: t(`workItem.category.${row.category}`),
       figure: n(row.tasks + (row.goals ?? 0) + (row.stages ?? 0)),
-      under: closed
-        ? held
-        : [fresh, age && t('volumes.numbers.upTo', { age })].filter(Boolean).join(' · '),
+      under: [held, fresh, !closed && age && t('volumes.numbers.upTo', { age })]
+        .filter(Boolean)
+        .join(' · '),
       hint: [
-        closed && held ? '' : parts,
         fresh && t('volumes.numbers.newMeans'),
         age && t('volumes.numbers.oldestCard', { age }),
         opensWords(target),

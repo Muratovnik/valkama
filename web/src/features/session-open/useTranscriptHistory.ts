@@ -3,7 +3,7 @@ import type { Ref } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
-import { toolKind } from '@/features/session-open/toolWords.ts'
+import { openCall } from '@/features/session-open/transcriptRun.ts'
 import { useReadingPlace } from '@/features/session-open/useReadingPlace.ts'
 
 import { transcriptPage } from '@/shared/api/sessionTranscriptApi.ts'
@@ -12,7 +12,7 @@ import type {
   TranscriptEntry,
   TranscriptTarget,
 } from '@/shared/api/sessionTranscriptApi.ts'
-import { MINUTE_MS, useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
+import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 
 type Page = Awaited<ReturnType<typeof transcriptPage>>
 type Read = 'latest' | 'earlier' | 'newer' | 'place'
@@ -43,6 +43,8 @@ export function useTranscriptHistory(
   /** Where the page before the oldest entry loaded starts, while there is one. */
   const before = ref<string | null>(null)
   const hasEarlier = computed(() => Boolean(before.value))
+  /** Opened at its end with more before it: what is read of it stands at the foot of its room. */
+  const fromEnd = ref(false)
   const prepending = ref(false)
   /** The room above is still not filled after as many pages as are read unasked. */
   const paused = ref(false)
@@ -65,19 +67,11 @@ export function useTranscriptHistory(
     () => !failed.value && !hasNewer.value && !tailGap.value && unread.value < FOLLOW_WINDOW,
   )
   const current = computed(() => live.value && tailRead.value)
-  const tool = computed(() => {
-    if (!tailReadAt.value || !tailRead.value) return null
-    const entry = entries.value.at(-1)
-    if (entry?.kind !== 'tool' || entry.status || !entry.at) return null
-    const at = Date.parse(entry.at)
-    const age = Math.max(now.value, tailReadAt.value) - at
-    // The page carries only the tool's description. Arguments require an
-    // explicit request for its detail token, even in a live conversation.
-    // A question stands until it is answered; any other call is news for a minute.
-    return age >= 0 && (age < MINUTE_MS || toolKind(entry.name) === 'ask')
-      ? { at, name: entry.name ?? '', description: entry.text }
-      : null
-  })
+  const tool = computed(() =>
+    tailReadAt.value && tailRead.value
+      ? openCall(entries.value.at(-1), Math.max(now.value, tailReadAt.value))
+      : null,
+  )
   let after = ''
   let place = ''
   let inARow = 0
@@ -263,6 +257,7 @@ export function useTranscriptHistory(
     paused.value = false
     detached.value = direction === 'place' && page.has_newer
     before.value = page.before
+    fromEnd.value = direction === 'latest' && page.before !== null
     after = page.after
     skipped.value = page.skipped
     tailGap.value = page.skipped > 0
@@ -404,14 +399,6 @@ export function useTranscriptHistory(
     scrolled()
   }
   useResizeObserver([feed, list], layoutChanged)
-  // A native Home animation can keep moving after an immediate Go to latest.
-  useEventListener(feed, 'keydown', (event) => {
-    const box = feed.value
-    if (!box || event.target !== box || event.key !== 'Home' || event.defaultPrevented) return
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-    event.preventDefault()
-    box.scrollTop = 0
-  })
   watch(active, resume, { flush: 'post' })
   useEventListener(document, 'visibilitychange', resume)
   onMounted(() => {
@@ -435,6 +422,7 @@ export function useTranscriptHistory(
     detached,
     openAt,
     hasEarlier,
+    fromEnd,
     away,
     unread,
     skipped,

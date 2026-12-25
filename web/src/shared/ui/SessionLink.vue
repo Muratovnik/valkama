@@ -49,7 +49,7 @@ const words = computed(
     signature(props.session ?? '', props.agent ?? '', props.fallback ?? '') ||
     t('session.plain'),
 )
-const naming = computed(() => !props.name && awaited(props.session ?? ''))
+const naming = computed(() => !props.name && awaited(props.session ?? '', props.agent ?? ''))
 const target = computed(() =>
   props.session &&
   reader.available(props.session, props.client) &&

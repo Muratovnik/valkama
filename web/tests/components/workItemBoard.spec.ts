@@ -3,89 +3,22 @@
  * way their work implies and the way the operator left them, and a tile moved to
  * another column with the move said aloud. Nothing places a tile by hand.
  *
- * A drag is the browser suite's to prove, because the drop library needs real
- * pointer geometry. Here the library is a stand-in that keeps each stack's
- * options, and a drop is its end handed the stacks a real one would name.
+ * A drop is `workItemBoardDrop.spec.ts`, and a drag the browser suite's to prove, because the
+ * drop library needs real pointer geometry. Here the library is a stand-in.
  */
 import { createPinia, setActivePinia } from 'pinia'
 
-import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { PlanningEdge } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
 import { boardId, boardItem, boardWorkflow } from '../fixtures/board.ts'
-import { board, live, space, tile } from '../support/workItemBoardHarness.ts'
+import { board, space, tile } from '../support/workItemBoardHarness.ts'
 
-type StackEvents = { onEnd: (event: object) => void; onStart: (event: object) => void }
-type Ending = 'drop' | 'Escape' | 'pointercancel' | 'outside' | 'blur' | 'padding' | 'gap'
-
-/** Each stack's list and the options it gave the drop library, in mount order. */
-const sortables = vi.hoisted(
-  () => [] as { list: { value: HTMLElement | null }; options: StackEvents }[],
-)
 vi.mock('@vueuse/integrations/useSortable', () => ({
-  useSortable: (list: (typeof sortables)[number]['list'], _items: unknown, options: object) => {
-    sortables.push({ list, options: options as (typeof sortables)[number]['options'] })
-    return { option: vi.fn() }
-  },
+  useSortable: () => ({ option: vi.fn() }),
 }))
-
-/** Sortable has moved the tile to the visited stack before the pointer is released. */
-function drop(
-  wrapper: ReturnType<typeof board>,
-  reference: string,
-  state: string,
-  { at = 0, ending = 'drop' }: { at?: number; ending?: Ending } = {},
-) {
-  const item = wrapper.get(`li[data-reference="${reference}"]`).element as HTMLElement
-  const from = item.parentElement as HTMLElement
-  const row = from.closest('[data-board-row]')
-  const to = row?.querySelector<HTMLElement>(`.work-item-stack[data-state="${state}"]`)
-  if (!to) throw new Error('Missing destination stack')
-  const oldIndex = [...from.children].indexOf(item)
-  const sortable = sortables.find((entry) => entry.list.value === from)
-  if (!sortable) throw new Error('Missing source stack')
-  const end = (originalEvent: Event) =>
-    sortable.options.onEnd({ from, to, item, oldIndex, originalEvent })
-  const original = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint')
-  Object.defineProperty(document, 'elementsFromPoint', {
-    configurable: true,
-    value: () => {
-      if (ending === 'outside') return [document.body]
-      if (ending === 'gap') return [row]
-      if (ending === 'padding') return [to.closest('.lane-cell, .work-item-column')]
-      return [to]
-    },
-  })
-  try {
-    document.addEventListener('pointercancel', end, { once: true })
-    sortable.options.onStart({ from, item, originalEvent: new PointerEvent('pointermove') })
-    to.insertBefore(item, to.children[at] ?? null)
-    switch (ending) {
-      case 'Escape': {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-        break
-      }
-      case 'blur': {
-        window.dispatchEvent(new Event('blur'))
-        break
-      }
-      case 'pointercancel': {
-        document.dispatchEvent(new PointerEvent('pointercancel'))
-        break
-      }
-      default: {
-        end(new PointerEvent('pointerup'))
-      }
-    }
-  } finally {
-    document.removeEventListener('pointercancel', end)
-    if (original) Object.defineProperty(document, 'elementsFromPoint', original)
-    else Reflect.deleteProperty(document, 'elementsFromPoint')
-  }
-}
 
 beforeEach(() => {
   localStorage.clear()
@@ -217,60 +150,6 @@ describe('a tile on the board is never placed by hand', () => {
       expect(tile(wrapper, 'MAIN-11').attributes('aria-keyshortcuts')).toBeUndefined()
       wrapper.unmount()
     }
-  })
-
-  it.each(['none', 'goal'] as const)(
-    'takes the padding inside a cell but cancels in the gap between cells (%s)',
-    (grouping) => {
-      const wrapper = board({ grouping })
-      drop(wrapper, 'MAIN-11', 'todo', { ending: 'gap' })
-      expect(wrapper.emitted('place')).toBeUndefined()
-      drop(wrapper, 'MAIN-11', 'todo', { ending: 'padding' })
-      expect(wrapper.emitted('place')).toEqual([[{ reference: 'MAIN-11', state: 'todo' }]])
-      wrapper.unmount()
-    },
-  )
-
-  it.each(['Escape', 'pointercancel', 'outside', 'blur'] as const)(
-    'restores the original stack without a move on %s after visiting another column',
-    async (ending) => {
-      const wrapper = board()
-      const held = tile(wrapper, 'MAIN-11').element
-      held.focus()
-      drop(wrapper, 'MAIN-11', 'todo', { ending })
-      await flushPromises()
-      expect(wrapper.emitted('place')).toBeUndefined()
-      expect(wrapper.emitted('open')).toBeUndefined()
-      expect(
-        wrapper
-          .findAll('[data-state="backlog"] li[data-reference]')
-          .map((li) => li.attributes('data-reference')),
-      ).toEqual(['MAIN-10', 'MAIN-11', 'MAIN-12'])
-      expect(live(wrapper)).toBe('')
-      if (ending === 'Escape') expect(document.activeElement).toBe(held)
-      wrapper.unmount()
-    },
-  )
-
-  it('sends nothing for a tile dropped elsewhere in its own column', async () => {
-    const wrapper = board()
-    drop(wrapper, 'MAIN-10', 'backlog', { at: 2 })
-    await wrapper.vm.$nextTick()
-    expect(wrapper.emitted('place')).toBeUndefined()
-    // Put back where Vue drew it: the order is the one the server sent.
-    expect(
-      wrapper
-        .findAll('[data-state="backlog"] li[data-reference]')
-        .map((li) => li.attributes('data-reference')),
-    ).toEqual(['MAIN-10', 'MAIN-11', 'MAIN-12'])
-  })
-
-  it('sends only the target state, leaving the live confirmation blank until the move is settled', async () => {
-    const wrapper = board()
-    drop(wrapper, 'MAIN-10', 'todo')
-    expect(wrapper.emitted('place')).toEqual([[{ reference: 'MAIN-10', state: 'todo' }]])
-    await flushPromises()
-    expect(live(wrapper)).toBe('')
   })
 
   it('draws a column a page at a time, its count the whole state’s', () => {

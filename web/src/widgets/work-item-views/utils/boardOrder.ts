@@ -6,7 +6,7 @@
  * nothing places an item by hand. A move is sent as the state the item goes to
  * and nothing else. Drawing the answer only once it came back would leave a
  * dropped tile where it was taken from for the length of a round trip, so the
- * board draws the tile last in its new state first, and the next read puts it
+ * board draws the tile where it was let go first, and the next read puts it
  * where the order of work does. The board does not repeat that order: it has
  * one form, the server's.
  */
@@ -16,6 +16,8 @@ export interface BoardMove {
   reference: string
   /** The key of the state the item goes to, which is another than its own. */
   state: string
+  /** The item it was let go over, which it stands before until the space is read; last without. */
+  before?: string
 }
 
 /** A written move whose new state is also present in the settled read. */
@@ -23,11 +25,23 @@ export interface ConfirmedBoardMove extends BoardMove {
   itemId: string
 }
 
+/** An item as a list of the space reads it, with its place in the queue. */
+type Queued = WorkItemBrief & { queue_order?: number | null }
+
+/**
+ * A place in the queue just over an item, so that the columns, which sort by it, keep a tile
+ * where it was let go. Its own is the server's to say, and stays unknown until the read.
+ */
+function placeOver(item: Queued | undefined): number | null {
+  const place = item?.queue_order
+  return typeof place === 'number' ? place - 0.5 : null
+}
+
 /**
  * The space's items with one move applied, as the board draws them until the
  * next read: states in workflow order, each in the order it was read, the moved
- * item last in its new one, then the accepted open goals and stages, which stand
- * in no state the workflow lists and keep their place there.
+ * item in its new one where it was let go (`before`) or last, then the accepted open
+ * goals and stages, which stand in no state the workflow lists and keep their place there.
  *
  * An item or state the model does not know leaves the items as they were, so a
  * move that raced a deletion draws nothing rather than something invented.
@@ -60,7 +74,14 @@ export function placeLocally<Item extends WorkItemBrief>(
   const destination = groups.get(target.state_id) ?? []
   // A move into a finishing state closes the item, as the server will say it did.
   // What was said of the work was said of the state it left.
-  destination.push({ ...item, state, open: !target.is_terminal, work: undefined })
+  const at = destination.findIndex(({ reference }) => reference === move.before)
+  destination.splice(at < 0 ? destination.length : at, 0, {
+    ...item,
+    state,
+    open: !target.is_terminal,
+    queue_order: placeOver(destination[at]),
+    work: undefined,
+  })
   const derived = items.filter((candidate) => candidate.state === null)
   return [...states.flatMap((entry) => groups.get(entry.state_id) ?? []), ...derived]
 }

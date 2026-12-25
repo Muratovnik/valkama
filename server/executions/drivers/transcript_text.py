@@ -102,8 +102,12 @@ def tool_summary(name: object, arguments: object) -> list[dict]:
 
 
 def _description(arguments: object) -> str:
-    value = arguments.get("description") if isinstance(arguments, dict) else None
-    return short_line(value) if isinstance(value, str) else ""
+    """What a call says of itself: the title of what it writes, since the description beside
+    a title is the text written, or else its own description."""
+    if not isinstance(arguments, dict):
+        return ""
+    said = (arguments.get(key) for key in ("title", "description"))
+    return next((short_line(value) for value in said if isinstance(value, str) and value), "")
 
 
 def short_line(value: str) -> str:

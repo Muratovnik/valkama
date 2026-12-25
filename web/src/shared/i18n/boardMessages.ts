@@ -12,8 +12,7 @@ export const boardMessages = {
   en: {
     outsideMatches: 'Other matches outside columns ({count})',
     onlyOutside: 'All matches are outside the columns',
-    revealCard: 'First · {state}',
-    revealFirst: 'Go to the first card on the board',
+    revealCard: 'To the match · {state}',
     // Whether somebody works on a task at work, and what it waits for when nobody does
     // (`work` of the read): the lower part of its column, and the line that says why.
     work: {
@@ -96,8 +95,7 @@ export const boardMessages = {
   ru: {
     outsideMatches: 'Другие совпадения вне колонок ({count})',
     onlyOutside: 'Все совпадения вне колонок',
-    revealCard: 'Первая · {state}',
-    revealFirst: 'Перейти к первой карточке на доске',
+    revealCard: 'К найденному · {state}',
     work: {
       waiting: 'Ждёт',
       waitingGroup: 'Ждут · {count}',

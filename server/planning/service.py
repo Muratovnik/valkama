@@ -510,8 +510,9 @@ def search_work_items(
 
     The query is read as words (`words`): an item matches when it holds every
     word, each cut to its first five letters and matched as a prefix, wherever
-    the words stand, and the best match comes first, the title weighing three
-    times the rest. Read as one phrase, a query of several words mostly found
+    the words stand, and the best match comes first: the title that holds the most of
+    them, an open item before a closed one, then the title weighing three times the
+    rest. Read as one phrase, a query of several words mostly found
     nothing.
 
     A query that is exactly a reference or a number alone is still read as a

@@ -1,13 +1,8 @@
 /**
- * A tile let go lands in the stack under the pointer, whether or not the board
- * had read the pointer there, in a column and in a lane's cell alike.
- *
- * The drop library reads the pointer on its own beat, every 50ms, and a release
- * can come between two readings. Here the beat is held and struck by hand, so a
- * test says exactly what the board had read when the tile was let go instead of
- * racing the clock. Holding it fails the test when the library stops beating at
- * 50ms: this file then no longer tests what it says, and its reading of the
- * release has to be looked at again.
+ * A tile let go lands in the stack under the pointer, in a column and in a lane's
+ * cell alike. While it is held it stays where it stands and the board marks what it
+ * would land in: the whole column or cell, since the order of work, not the hand,
+ * says where among its tiles it goes.
  *
  * The server is the board suite's double, which puts a moved tile last in its
  * new state. The board draws a stack in the queue's order, where a goal with no
@@ -22,6 +17,7 @@ import { LONG_GOAL } from './boardFixtures.ts'
 import {
   cell,
   confirmDrop,
+  dropMark,
   lane,
   MOVE_CONFLICT,
   openBoard,
@@ -31,37 +27,6 @@ import {
 } from './boardPage.ts'
 import { test } from './test.ts'
 
-interface Beat {
-  /** Run the library's reading once, and say how many beats have been started. */
-  strike: () => number
-}
-
-/** Take the library's beat out of the clock's hands. A beat started before this is not held. */
-function holdTheBeat(page: Page) {
-  return page.evaluate(() => {
-    const own = window.setInterval
-    const started: (() => void)[] = []
-    window.setInterval = ((run: () => void, every?: number) => {
-      if (every !== 50) return own(run, every)
-      started.push(run)
-      // A handle the library can clear; it never comes due.
-      return own(Function.prototype as () => void, 2 ** 30)
-    }) as typeof window.setInterval
-    const beat: Beat = {
-      strike() {
-        started.at(-1)?.()
-        return started.length
-      },
-    }
-    Object.assign(window, { beat })
-  })
-}
-
-async function read(page: Page) {
-  const started = await page.evaluate(() => (window as unknown as { beat: Beat }).beat.strike())
-  expect(started, 'the library reads the pointer on a 50ms beat').toBeGreaterThan(0)
-}
-
 /** A point in the upper or lower half of something on screen, measured as the hand sees it. */
 async function point(what: Locator, half: 'lower' | 'upper') {
   const box = await what.boundingBox()
@@ -69,7 +34,7 @@ async function point(what: Locator, half: 'lower' | 'upper') {
   return { x: box.x + box.width / 2, y: box.y + box.height * (half === 'upper' ? 0.25 : 0.75) }
 }
 
-/** Pick a tile up, so the pointer's copy of it is drawn and the board has read nothing yet. */
+/** Pick a tile up, so the pointer's copy of it is drawn. */
 async function pickUp(page: Page, what: Locator) {
   const { x, y } = await point(what, 'upper')
   await page.mouse.move(x, y)
@@ -78,26 +43,22 @@ async function pickUp(page: Page, what: Locator) {
   await expect(page.locator('body > .sortable-fallback[data-drag-ghost]')).toBeAttached()
 }
 
-/** The tiles a reading moved glide to their places; a hand aims at where they end up. */
-function settled(page: Page) {
-  return page.evaluate(async () => {
-    const gliding = document.querySelector('.work-item-board')?.getAnimations({ subtree: true })
-    await Promise.allSettled((gliding ?? []).map((animation) => animation.finished))
-  })
-}
-
-/** Carry the held tile over something and let the board read it there. */
+/** Carry the held tile over something. */
 async function pass(page: Page, what: Locator, half: 'lower' | 'upper' = 'upper') {
   const { x, y } = await point(what, half)
   await page.mouse.move(x, y)
-  await read(page)
-  await settled(page)
 }
 
-/** Move straight to something and let go, before the board reads the pointer again. */
+/** Carry the held tile over a stack it can go to: that one is marked, and nothing has moved. */
+async function passOver(page: Page, where: Locator, state: string) {
+  await pass(page, cell(where, state))
+  await expect(dropMark(page)).toHaveCount(1)
+  await expect(dropMark(page)).toHaveAttribute('data-state', state)
+}
+
+/** Move straight to something and let go. */
 async function letGo(page: Page, what: Locator, half: 'lower' | 'upper') {
-  const { x, y } = await point(what, half)
-  await page.mouse.move(x, y)
+  await pass(page, what, half)
   await page.mouse.up()
 }
 
@@ -107,7 +68,6 @@ async function board(page: Page, state?: Record<string, string>) {
   const refuse = { message: null as string | null }
   const writes = await serve(page, refuse)
   await openBoard(page, state)
-  await holdTheBeat(page)
   return { refuse, writes }
 }
 
@@ -137,11 +97,8 @@ for (const shape of [
       const tile = (reference: string) => where.locator(`li[data-reference="${reference}"]`)
 
       await pickUp(page, tile('MAIN-402'))
-      await pass(page, cell(where, 'dev'))
-      // The board has read the column it passes, and draws the tile's place there.
-      await expect(cell(where, 'dev').locator('li[data-reference="MAIN-402"]')).toBeAttached()
-      // A lane's closed Done cell draws no tiles, and the library takes a tile
-      // into an empty stack at the move; a column's Done waits for the beat.
+      await passOver(page, where, 'dev')
+      await expect(cell(where, 'dev').locator('li[data-reference="MAIN-402"]')).toHaveCount(0)
       await letGo(page, cell(where, 'done'), 'upper')
       await confirmDrop(page, writes)
 
@@ -161,7 +118,7 @@ for (const shape of [
       const tile = (reference: string) => where.locator(`li[data-reference="${reference}"]`)
 
       await pickUp(page, tile('MAIN-405'))
-      await pass(page, cell(where, 'done'))
+      await passOver(page, where, 'done')
       await letGo(page, tile('MAIN-403'), 'upper')
       await expect.poll(() => writes.length).toBe(1)
       expect(writes[0].path).toBe(TRANSITION)
@@ -170,7 +127,7 @@ for (const shape of [
       await expect.poll(() => tiles(cell(where, 'backlog'))).toEqual(shape.backlog)
     })
 
-    test('a tile lands there though the board read nothing at all', async ({ page }) => {
+    test('a tile lands there straight from its place', async ({ page }) => {
       const { writes } = await board(page, shape.state)
       const where = shape.where(page)
       const tile = (reference: string) => where.locator(`li[data-reference="${reference}"]`)
@@ -191,7 +148,7 @@ for (const shape of [
       const backlog = await tiles(cell(where, 'backlog'))
 
       await pickUp(page, tile('MAIN-402'))
-      await pass(page, cell(where, 'dev'))
+      await passOver(page, where, 'dev')
       await letGo(page, tile('MAIN-403'), 'upper')
       await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
       await expect(placementNotice(page)).toBeEmpty()
@@ -208,7 +165,7 @@ for (const shape of [
       const backlog = await tiles(cell(where, 'backlog'))
 
       await pickUp(page, tile('MAIN-402'))
-      await pass(page, cell(where, 'dev'))
+      await passOver(page, where, 'dev')
       await letGo(page, tile('MAIN-404'), 'upper')
       await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
       await expect(placementNotice(page)).toBeEmpty()
@@ -216,7 +173,7 @@ for (const shape of [
       expect(await tiles(cell(where, 'backlog'))).toEqual(backlog)
     })
 
-    test('in the stack a tile stands in, passing its neighbours draws no new place', async ({
+    test('the stack a tile stands in is no place to go: nothing is marked or moved there', async ({
       page,
     }) => {
       const { writes } = await board(page, shape.state)
@@ -226,6 +183,7 @@ for (const shape of [
 
       await pickUp(page, tile('MAIN-404'))
       await pass(page, tile('MAIN-403'), 'lower')
+      await expect(dropMark(page)).toHaveCount(0)
       expect(await tiles(cell(where, 'backlog'))).toEqual(backlog)
       await letGo(page, tile('MAIN-402'), 'upper')
       await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
@@ -249,52 +207,25 @@ for (const shape of [
   })
 }
 
-test('a lane keeps its floor until the release below a shorter stack', async ({ page }) => {
+test('a lane’s cell takes a tile down to the lane’s floor, below its own shorter stack', async ({
+  page,
+}) => {
   const { writes } = await board(page)
   const goal = lane(page, LONG_GOAL)
   const destination = cell(goal, 'dev')
-  const held = goal.locator('li[data-reference="MAIN-403"]')
-  await pickUp(page, held)
-  const floor = () => destination.evaluate((stack) => stack.getBoundingClientRect().bottom)
-  const y = (await floor()) - 6
-  const { x } = await point(destination, 'lower')
-  await page.mouse.move(x, y)
-  await read(page)
-  await settled(page)
-  // The longest stack has lost a tile. The same point still belongs to this lane.
-  await expect(destination.locator('li[data-reference="MAIN-403"]')).toBeAttached()
-  expect(await floor()).toBeGreaterThan(y)
+  await pickUp(page, goal.locator('li[data-reference="MAIN-403"]'))
+  const { floor, last, middle } = await destination.evaluate((stack) => {
+    const { bottom, left, width } = stack.getBoundingClientRect()
+    const under = stack.lastElementChild?.getBoundingClientRect().bottom
+    return { floor: bottom, last: under, middle: left + width / 2 }
+  })
+  expect(last, 'the cell reaches below its last tile').toBeLessThan(floor - 6)
+  await page.mouse.move(middle, floor - 6)
+  await expect(dropMark(page)).toHaveAttribute('data-state', 'dev')
   await page.mouse.up()
   await expect.poll(() => writes.length).toBe(1)
   expect(writes[0].body).toMatchObject({ id: 'MAIN-403', state: 'dev' })
   await expect.poll(() => tiles(destination)).toEqual(['MAIN-405', 'MAIN-403'])
-  await expect.poll(floor).toBeLessThan(y)
-})
-
-test('a tile let go over its own glide lands in the stack beneath it', async ({ page }) => {
-  const { writes } = await board(page)
-  const goal = lane(page, LONG_GOAL)
-  const held = goal.locator('li[data-reference="MAIN-402"]')
-  const left = await point(held, 'lower')
-
-  await pickUp(page, held)
-  const { x, y } = await point(cell(goal, 'dev'), 'upper')
-  await page.mouse.move(x, y)
-  // Just read, the element starts its glide from the cell it left and, a lane's cells
-  // clipping nothing, lies over it, under a pointer come back there. Read and released
-  // in one task, because the glide runs on its own clock: on a busy machine it ended
-  // before a separate release, which then named the cell the tile had reached.
-  await page.evaluate((at) => {
-    ;(window as unknown as { beat: Beat }).beat.strike()
-    document.dispatchEvent(
-      new PointerEvent('pointerup', { bubbles: true, clientX: at.x, clientY: at.y }),
-    )
-  }, left)
-  await page.mouse.up()
-  await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
-  await expect(placementNotice(page)).not.toContainText('in Dev')
-  expect(writes.filter((write) => write.body.state === 'dev')).toHaveLength(0)
-  await expect.poll(() => tiles(cell(goal, 'backlog'))).toContain('MAIN-402')
 })
 
 test('a Done tile carried away and back asks for nothing and keeps its place', async ({ page }) => {
@@ -306,7 +237,7 @@ test('a Done tile carried away and back asks for nothing and keeps its place', a
   expect(done[2]).toBe('MAIN-421')
 
   await pickUp(page, tile('MAIN-421'))
-  await pass(page, cell(where, 'dev'))
+  await passOver(page, where, 'dev')
   // The first place of Done is not this tile's, and Done has no order to change.
   await letGo(page, tile('MAIN-422'), 'upper')
   await expect(where).not.toHaveClass(/dragging/u)
@@ -318,12 +249,13 @@ test('a Done tile carried away and back asks for nothing and keeps its place', a
 async function expectCancelled(page: Page, where: Locator, writes: readonly unknown[]) {
   await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
   await expect(page.locator('[data-drag-ghost]')).toHaveCount(0)
+  await expect(dropMark(page)).toHaveCount(0)
   await expect(cell(where, 'backlog').locator('li[data-reference="MAIN-402"]')).toBeAttached()
   await expect(placementNotice(page)).toBeEmpty()
   expect(writes).toHaveLength(0)
 }
 
-test('a tile let go over another lane cancels even after passing a valid destination', async ({
+test('a tile let go over another lane moves nothing even after passing a valid destination', async ({
   page,
 }) => {
   const { writes } = await board(page)
@@ -331,7 +263,6 @@ test('a tile let go over another lane cancels even after passing a valid destina
   const tile = (reference: string) => goal.locator(`li[data-reference="${reference}"]`)
   const loose = page.locator('li[data-reference="MAIN-430"]')
 
-  // With nothing read, the tile is still home: the other lane does not take it.
   await pickUp(page, tile('MAIN-402'))
   await letGo(page, loose, 'upper')
   await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
@@ -339,8 +270,9 @@ test('a tile let go over another lane cancels even after passing a valid destina
   expect(writes).toHaveLength(0)
 
   await pickUp(page, tile('MAIN-402'))
-  await pass(page, cell(goal, 'dev'))
-  await expect(cell(goal, 'dev').locator('li[data-reference="MAIN-402"]')).toBeAttached()
+  await passOver(page, goal, 'dev')
+  await pass(page, loose)
+  await expect(dropMark(page)).toHaveCount(0)
   await letGo(page, loose, 'upper')
   await expectCancelled(page, goal, writes)
 })
@@ -357,7 +289,7 @@ test.describe('let go over a column’s head', () => {
     const tile = (reference: string) => where.locator(`li[data-reference="${reference}"]`)
 
     await pickUp(page, tile('MAIN-405'))
-    await pass(page, cell(where, 'done'))
+    await passOver(page, where, 'done')
     await letGo(page, columnHead(where, 'backlog'), 'upper')
     await expect.poll(() => writes.length).toBe(1)
     expect(writes[0].path).toBe(TRANSITION)
@@ -381,7 +313,7 @@ test.describe('let go over a column’s head', () => {
 
     await tile('MAIN-405').scrollIntoViewIfNeeded()
     await pickUp(page, tile('MAIN-405'))
-    await pass(page, cell(where, 'done'))
+    await passOver(page, where, 'done')
     await letGo(page, columnHead(where, 'backlog'), 'upper')
     await expect.poll(() => writes.length).toBe(1)
     expect(writes[0].body).toEqual(expect.objectContaining({ id: 'MAIN-405', state: 'backlog' }))
@@ -393,7 +325,7 @@ test.describe('let go over a column’s head', () => {
     const where = page.locator('.work-item-board')
 
     await pickUp(page, where.locator('li[data-reference="MAIN-402"]'))
-    await pass(page, cell(where, 'dev'))
+    await passOver(page, where, 'dev')
     await letGo(page, columnHead(where, 'done'), 'upper')
     await confirmDrop(page, writes)
     await expect.poll(() => writes.length).toBe(1)
@@ -424,33 +356,33 @@ test.describe('let go over a column’s head', () => {
     const goal = lane(page, LONG_GOAL)
 
     await pickUp(page, goal.locator('li[data-reference="MAIN-402"]'))
-    await pass(page, cell(goal, 'dev'))
-    await expect(cell(goal, 'dev').locator('li[data-reference="MAIN-402"]')).toBeAttached()
+    await passOver(page, goal, 'dev')
+    await expect(dropMark(page)).toBeVisible()
     await letGo(page, page.locator('.lanes-state').last(), 'upper')
     await expectCancelled(page, goal, writes)
   })
 })
 
-test('a release outside the board cancels the last preview', async ({ page }) => {
+test('a release outside the board moves nothing', async ({ page }) => {
   const { writes } = await board(page, {})
   const where = page.locator('.work-item-board')
   const tile = (reference: string) => where.locator(`li[data-reference="${reference}"]`)
 
   await pickUp(page, tile('MAIN-402'))
-  await pass(page, cell(where, 'dev'))
-  await expect(cell(where, 'dev').locator('li[data-reference="MAIN-402"]')).toBeAttached()
+  await passOver(page, where, 'dev')
+  await expect(dropMark(page)).toBeVisible()
   await letGo(page, page.locator('[data-workspace-tabs]'), 'upper')
   await expectCancelled(page, where, writes)
 })
 
-test('a press the browser takes back cancels the last preview', async ({ page }) => {
+test('a press the browser takes back moves nothing', async ({ page }) => {
   const { writes } = await board(page, {})
   const where = page.locator('.work-item-board')
   const tile = (reference: string) => where.locator(`li[data-reference="${reference}"]`)
 
   await pickUp(page, tile('MAIN-402'))
-  await pass(page, cell(where, 'dev'))
-  await expect(cell(where, 'dev').locator('li[data-reference="MAIN-402"]')).toBeAttached()
+  await passOver(page, where, 'dev')
+  await expect(dropMark(page)).toBeVisible()
   const over = await point(cell(where, 'done'), 'upper')
   await page.mouse.move(over.x, over.y)
   // What a touch screen does when it takes the gesture for a scroll.

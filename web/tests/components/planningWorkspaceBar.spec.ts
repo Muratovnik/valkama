@@ -326,7 +326,6 @@ describe('the work bar', () => {
       'a filter over a view that says no counts',
       { view: 'list' as const, countsOnStage: false, filtered: true, filter: { text: 'x' } },
     ],
-    ['work a filter found and the view leaves out', { filtered: true, revealTarget: 'triage' }],
     ['one project', { narrowed: { id: 'alpha', name: 'Alpha' } }],
     ['a chain', { chain: { reference: 'MAIN-1', scope: 'chain' as const } }],
     ['a way back', { returnLabel: 'Back to the filter' }],

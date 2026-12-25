@@ -2,6 +2,9 @@ import { toolKind, toolServer } from '@/features/session-open/toolWords.ts'
 import type { ToolKind } from '@/features/session-open/toolWords.ts'
 import type { ConversationRow } from '@/features/session-open/transcriptRows.ts'
 
+import type { TranscriptEntry } from '@/shared/api/sessionTranscriptApi.ts'
+import { MINUTE_MS } from '@/shared/lib/useMinuteClock.ts'
+
 type Translate = (key: string, named: Record<string, unknown>, plural: number) => string
 
 /** What asked the reader comes first, then what changed something, what only looked after. */
@@ -50,4 +53,18 @@ export function runPhrase(members: readonly ConversationRow[], t: Translate) {
   )
   if (rest) words.push(t('transcript.run.more', { count: rest }, rest))
   return words.join(', ')
+}
+
+/**
+ * The call a conversation ends with and is still waiting for, as of `now`. The page carries only
+ * the tool's description: arguments take a request of their own, even in a live conversation. A
+ * question stands until it is answered; any other call is news for a minute.
+ */
+export function openCall(last: TranscriptEntry | undefined, now: number) {
+  if (last?.kind !== 'tool' || last.status || !last.at) return null
+  const at = Date.parse(last.at)
+  const age = now - at
+  return age >= 0 && (age < MINUTE_MS || toolKind(last.name) === 'ask')
+    ? { at, description: last.text, name: last.name ?? '' }
+    : null
 }

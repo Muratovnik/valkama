@@ -337,15 +337,13 @@ describe('one population above the stage', () => {
     // MAIN-1 heads a lane; MAIN-10 to MAIN-13 are tiles; all five are open.
     const line = wrapper.get('.workspace-figures')
     expect(line.get('.workspace-fact').text()).toBe('5 of 5 open')
-    expect(getButton(wrapper, 'First · Backlog').isVisible()).toBe(true)
   })
 
-  it('keeps multiple outside matches together and the first tile reachable', async () => {
+  it('keeps multiple outside matches together over the board', async () => {
     const wrapper = workspace({ grouping: 'none' })
     await wrapper.get('input[role="combobox"]').setValue('item')
     const more = getButton(wrapper, 'Other matches outside columns (2)')
     expect(more.attributes('aria-expanded')).toBe('false')
-    expect(wrapper.text()).toContain('First · Backlog')
     await more.trigger('click')
     expect(more.attributes('aria-expanded')).toBe('true')
     await wrapper.get('button[data-reference="MAIN-2"]').trigger('click')
@@ -372,6 +370,7 @@ describe('one population above the stage', () => {
       await results[0]?.trigger('click')
       expect(wrapper.emitted('open')).toEqual([[reference]])
       await wrapper.setProps({ view: 'list' })
+      await flushPromises()
       expect(wrapper.get(`button[data-reference="${reference}"]`).isVisible()).toBe(true)
     },
   )

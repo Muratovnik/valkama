@@ -5,8 +5,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import MetaLine from '@/shared/ui/MetaLine.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
 import { openedTranscript } from '../support/transcriptOpening.ts'
@@ -34,12 +36,42 @@ it('names a confirmed author by its conversation', async () => {
   expect(await who({ identity: { session_id: SESSION, client: 'claude' } })).toBe(TITLE)
 })
 
-it.each([
-  ['a subagent, whose conversation is its parent’s', { agent_id: 'w1' }, {}],
-  ['a head that says who in a phrase', {}, { phrase: true }],
-])('keeps the words it signed with: %s', async (_case, by, props) => {
-  const identity = { session_id: SESSION, client: 'claude', ...by }
-  expect(await who({ identity, ...props })).toBe('worker-b')
+it('keeps the words of a head that says who in a phrase', async () => {
+  const identity = { session_id: SESSION, client: 'claude' }
+  expect(await who({ identity, phrase: true })).toBe('worker-b')
+})
+
+it('names a subagent nobody named as one of its conversation', async () => {
+  const identity = { session_id: SESSION, client: 'claude', agent_id: 'w1' }
+  expect(await who({ identity })).toBe(`Subagent · ${TITLE}`)
+})
+
+it('names one subagent alike over its words, as a holder and as a link', async () => {
+  const agent = 'a1b2c3'
+  vi.stubGlobal('fetch', async () =>
+    sessionNamesAnswer([
+      namedSession(SESSION, { title: TITLE }),
+      namedSession(`${SESSION}:${agent}`, { title: 'check: export dates' }),
+    ]),
+  )
+  const identity = { session_id: SESSION, client: 'claude', agent_id: agent }
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        const { holderName } = useSessionNames()
+        return () => [
+          h(MetaLine, { when: 'now', who: 'worker-b', identity }),
+          h('output', holderName(`claude agent ${agent} (session ${SESSION})`)),
+          h(SessionLink, { agent, client: 'claude', session: SESSION }),
+        ]
+      },
+    }),
+    { global: { plugins: [createAppI18n('en')] } },
+  )
+  await flushPromises()
+  const names = ['.meta-who', 'output', '.session-link'].map((part) => wrapper.get(part).text())
+  wrapper.unmount()
+  expect(names).toEqual(Array.from({ length: 3 }, () => 'check: export dates'))
 })
 
 it('keeps the signature where no call confirms the session it names, or it names none', async () => {

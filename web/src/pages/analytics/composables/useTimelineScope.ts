@@ -135,9 +135,15 @@ export function useTimelineScope(options: {
     const first = choices.value[0]
     return first && { scope: 'session', references: [first.value] }
   })
-  const chosen = computed(() =>
-    shown.value && kindOf(shown.value, false) === kind.value ? shown.value.references : [],
-  )
+  /** An item an earlier address names by its id goes by its reference, as every choice does. */
+  const chosen = computed(() => {
+    const selection = shown.value
+    if (!selection || kindOf(selection, false) !== kind.value) return []
+    if (kind.value === 'session') return selection.references
+    return selection.references.map(
+      (name) => values.value.find(({ id }) => id === name)?.reference ?? name,
+    )
+  })
   /** The choices, with one on show that the period's read does not hold under its own words. */
   const listed = computed<ChoiceOption[]>(() => {
     const known = new Set(choices.value.map((choice) => choice.value))

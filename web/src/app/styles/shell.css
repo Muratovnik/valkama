@@ -139,6 +139,7 @@
 }
 
 [data-order-drop],
+[data-tile-drop],
 [data-workspace-drop] {
   background: color-mix(in srgb, var(--color-accent) 20%, transparent);
   outline: var(--size-focus-ring) solid var(--color-accent);
@@ -150,6 +151,11 @@
 
 [data-order-drop] {
   border-radius: var(--radius-control);
+}
+
+/* Inside the column or the cell, whose scroller would cut an edge drawn outside it. */
+[data-tile-drop] {
+  outline-offset: calc(-1 * var(--size-focus-ring));
 }
 
 [data-workspace-drop] {

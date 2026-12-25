@@ -114,6 +114,19 @@ it('keeps the time under a question and a final answer and hides it elsewhere', 
   expect(hidden({ kind: 'assistant' })).toBe(true)
 })
 
+it('stands an agent’s time beside its name, since the next line of the log is right under it', () => {
+  const at = '2026-07-14T08:32:01Z'
+  for (const child of [undefined, { client: 'codex', session_id: 'demo', agent_id: 'review' }]) {
+    const wrapper = said({ at, child, kind: 'subagent', name: 'Review' })
+    expect(wrapper.findAll('time')).toHaveLength(1)
+    const time = wrapper.get('time')
+    expect(time.element.previousElementSibling?.textContent.trim()).toBe('Review')
+    expect(time.classes()).toContain('reveal')
+    expect(time.classes()).not.toContain('message-time-over')
+    wrapper.unmount()
+  }
+})
+
 it('separates file names from a request and opens the exact source as inert text', async () => {
   const name = `scan-${'long'.repeat(26)}.png`
   const text = [

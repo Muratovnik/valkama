@@ -82,7 +82,7 @@ export function useListGoalSpend(
         withDirectives(number, [[vTooltip, hint, undefined, { detail: true }]]),
         h(
           ScreenLink,
-          { href: timelinePageAddress({ scope: 'goal', references: [item.work_item_id] }) },
+          { href: timelinePageAddress({ scope: 'goal', references: [item.reference] }) },
           () => t('analytics.timeline.section'),
         ),
       ],

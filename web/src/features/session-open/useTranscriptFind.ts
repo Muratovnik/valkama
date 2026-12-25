@@ -53,11 +53,20 @@ interface ConversationFind {
   bar: () => { element: () => HTMLElement | null; takeFocus: () => void } | null
   /** Opens the conversation at one of its entries, by the cursor the server gave for it. */
   openAt: (from: string) => Promise<void>
+  /** Tells the conversation where its reader stands now, before a scroll of its own says so. */
+  tellPlace: () => void
 }
 
 const onScreen = (element: Element) => element.checkVisibility({ visibilityProperty: true })
 
-export function useTranscriptFind({ bar, entries, openAt, target, view }: ConversationFind) {
+export function useTranscriptFind({
+  bar,
+  entries,
+  openAt,
+  target,
+  tellPlace,
+  view,
+}: ConversationFind) {
   const open = shallowRef(false)
   /** What is typed in the bar, kept while it is closed for the next opening. */
   const input = shallowRef('')
@@ -130,6 +139,7 @@ export function useTranscriptFind({ bar, entries, openAt, target, view }: Conver
     )
     if (range && !moving && inSight(range, feed)) {
       placing = null
+      tellPlace()
       return
     }
     moving = true
@@ -140,6 +150,9 @@ export function useTranscriptFind({ bar, entries, openAt, target, view }: Conver
     const middle = range ? (box.top + box.bottom) / 2 : box.top
     const { top } = feed.getBoundingClientRect()
     feed.scrollTop += middle - top - feed.clientHeight / (range ? 2 : 4)
+    // The message opens to its end in this very frame: read as growth under a reader who follows
+    // the end, that took them back from the word.
+    tellPlace()
   }
   // Pages come over the match as it is brought in, and each is put in its place first.
   function soon() {
