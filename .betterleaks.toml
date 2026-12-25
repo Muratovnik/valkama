@@ -15,3 +15,11 @@ targetRules = ["generic-password"]
 regexTarget = "line"
 paths = ['''web/tests/secureFetch\.test\.ts''']
 regexes = ['''credentialTarget\.password = 'secret'$''']
+
+[[allowlists]]
+description = "The source archive's record names the SHA-256 digest of every file, and a file name such as useAccountKeys.ts makes one read as a key"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "line"
+paths = ['''(?:^|/)valkama-source\.json$''']
+regexes = ['''^\s*"[^"]+": "[0-9a-f]{64}",?\s*$''']
