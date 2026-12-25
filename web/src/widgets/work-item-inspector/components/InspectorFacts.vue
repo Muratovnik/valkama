@@ -123,10 +123,12 @@ const ROW_FACETS: ReadonlySet<FacetId> = new Set([
   'state',
 ])
 const ROWS = FACET_ORDER.filter((facet) => ROW_FACETS.has(facet))
-/** Stopped or put-off work says its state first, with why and with who holds it. */
-const stateLeads = computed(
-  () => isBlocked(props.item) || props.item.state?.category === 'deferred',
-)
+/**
+ * Stopped work says its state first, with why and with who holds it. Put-off work is not stopped
+ * and says why behind its «i»: with its state ahead too, the same rows changed places from card
+ * to card for nothing the reader could name.
+ */
+const stateLeads = computed(() => isBlocked(props.item))
 const rows = computed(() =>
   stateLeads.value
     ? ([

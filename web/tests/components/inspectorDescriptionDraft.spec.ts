@@ -65,6 +65,12 @@ function recoverDescription(revision?: string, replyStorageFails = false) {
   return { wrapper, said, saved, space, shown, editorKey, guard }
 }
 
+/** Cancel over typed words, and the answer that drops them. */
+async function discard(wrapper: ReturnType<typeof recoverDescription>['wrapper']) {
+  await getButton(wrapper, 'Cancel').trigger('click')
+  await getButton(wrapper, 'Discard').trigger('click')
+}
+
 function failNextDraftWrite() {
   const store = sessionStorage
   const write = vi.fn(store.setItem.bind(store)).mockImplementationOnce(() => {
@@ -94,6 +100,9 @@ describe('description draft recovery', () => {
     expect(value(wrapper, 'Description')).toBe('Current text')
     if (change !== undefined) await wrapper.get('textarea').setValue(change)
     await getButton(wrapper, 'Cancel').trigger('click')
+    // Words nobody typed are not asked about.
+    expect(wrapper.find('.confirm-strip').exists()).toBe(change !== undefined)
+    if (change !== undefined) await getButton(wrapper, 'Discard').trigger('click')
 
     expect(saved.read()).toEqual({ text: 'My draft', revision: '1' })
     expect(updateWorkItemDescription).not.toHaveBeenCalled()
@@ -119,7 +128,7 @@ describe('description draft recovery', () => {
       window.dispatchEvent(new Event('pagehide'))
       expect(saved.read()).toEqual({ text: 'A later edit', revision: '2' })
 
-      await getButton(wrapper, 'Cancel').trigger('click')
+      await discard(wrapper)
 
       expect(saved.read()).toEqual(expected)
       expect(wrapper.text()).toContain('Current text')
@@ -150,7 +159,7 @@ describe('description draft recovery', () => {
     await wrapper.get('textarea').setValue('Interrupted')
     window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
     expect(saved.read().text).toBe('Interrupted')
-    await getButton(wrapper, 'Cancel').trigger('click')
+    await discard(wrapper)
     expect(saved.read()).toEqual({ text: 'My draft', revision: '1' })
     wrapper.unmount()
   })
@@ -183,7 +192,7 @@ describe('description draft recovery', () => {
     await departure
     expect(leave).not.toHaveBeenCalled()
 
-    await getButton(wrapper, 'Cancel').trigger('click')
+    await discard(wrapper)
     expect(saved.read()).toEqual({ text: 'My draft', revision: '1' })
     wrapper.unmount()
   })
@@ -196,7 +205,7 @@ describe('description draft recovery', () => {
     expect(saved.read()).toEqual({ text: 'A separate edit', revision: '2' })
     saved.write({ text: 'Another editor wrote this', revision: '3' })
     window.dispatchEvent(new Event('pagehide'))
-    await getButton(wrapper, 'Cancel').trigger('click')
+    await discard(wrapper)
 
     expect(saved.read()).toEqual({ text: 'Another editor wrote this', revision: '3' })
     await getButton(wrapper, 'Edit the draft').trigger('click')
@@ -211,7 +220,7 @@ describe('description draft recovery', () => {
     const write = failNextDraftWrite()
     window.dispatchEvent(new Event('pagehide'))
     expect(write).toHaveBeenCalledOnce()
-    await getButton(wrapper, 'Cancel').trigger('click')
+    await discard(wrapper)
 
     expect(saved.read()).toEqual({ text: 'My draft', revision: '1' })
     expect(wrapper.text()).toContain('Current text')
@@ -224,13 +233,13 @@ describe('description draft recovery', () => {
     await wrapper.get('textarea').setValue('A separate edit')
     window.dispatchEvent(new Event('pagehide'))
     const write = failNextDraftWrite()
-    await getButton(wrapper, 'Cancel').trigger('click')
+    await discard(wrapper)
     expect(write).toHaveBeenCalledOnce()
 
     expect(wrapper.text()).toContain('Could not save the draft in this tab.')
     expect(value(wrapper, 'Description')).toBe('A separate edit')
     expect(saved.read()).toEqual({ text: 'A separate edit', revision: '2' })
-    await getButton(wrapper, 'Cancel').trigger('click')
+    await discard(wrapper)
     expect(saved.read()).toEqual({ text: 'My draft', revision: '1' })
     expect(wrapper.text()).not.toContain('Could not save the draft in this tab.')
     wrapper.unmount()
@@ -250,7 +259,7 @@ describe('description draft recovery', () => {
     await wrapper.get('textarea').setValue('A second edit')
     window.dispatchEvent(new Event('pagehide'))
     expect(saved.read()).toEqual({ text: 'A second edit', revision: '2' })
-    await getButton(wrapper, 'Cancel').trigger('click')
+    await discard(wrapper)
     expect(saved.read()).toEqual({ text: 'Another space', revision: '1' })
 
     space.value = 'board'
@@ -291,12 +300,30 @@ describe('description draft recovery', () => {
     wrapper.unmount()
   })
 
+  it.each(['Cancel', 'Escape'])('asks before %s drops what was typed', async (by) => {
+    const { wrapper } = recoverDescription()
+    await getButton(wrapper, 'Edit description').trigger('click')
+    const field = wrapper.get('textarea')
+    await field.setValue('My words')
+    await (by === 'Escape'
+      ? field.trigger('keydown', { key: 'Escape' })
+      : getButton(wrapper, 'Cancel').trigger('click'))
+    expect(wrapper.get('.confirm-strip').text()).toContain('description')
+    expect(value(wrapper, 'Description')).toBe('My words')
+    await getButton(wrapper, 'Keep editing').trigger('click')
+    expect(wrapper.find('.confirm-strip').exists()).toBe(false)
+    expect(value(wrapper, 'Description')).toBe('My words')
+    await discard(wrapper)
+    expect(wrapper.find('textarea').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('clears the previous draft when its resumed edit is cancelled', async () => {
     const { wrapper, saved } = recoverDescription('1')
     await getButton(wrapper, 'Edit the draft').trigger('click')
     expect(value(wrapper, 'Description')).toBe('My draft')
     await wrapper.get('textarea').setValue('Revised draft')
-    await getButton(wrapper, 'Cancel').trigger('click')
+    await discard(wrapper)
 
     expect(saved.read()).toEqual({})
     expect(wrapper.text()).not.toContain('My draft')

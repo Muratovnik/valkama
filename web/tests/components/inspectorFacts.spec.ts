@@ -295,6 +295,17 @@ describe('the priority as the menu that changes it', () => {
   })
 })
 
+const inState = (category: 'blocked' | 'deferred') => {
+  const state = {
+    state_id: `state-${category}`,
+    key: category,
+    name: category,
+    category,
+    is_terminal: false,
+  }
+  return facts(item({ state, labels: ['platform'] }))
+}
+
 describe('each fact in a row that says what it is', () => {
   // One registry orders every surface: the rows stand in `FACET_ORDER`, as the new-task form's
   // fields do, not in the template's order, which had stood the parent before the labels.
@@ -324,6 +335,12 @@ describe('each fact in a row that says what it is', () => {
     expect(rowLabels(wrapper)).toEqual(
       FACET_ORDER.filter((facet) => facet in rows).map((facet) => rows[facet as keyof typeof rows]),
     )
+  })
+
+  // Put-off work says why behind its «i», so its rows stand as any card's do.
+  it('keeps that order on put-off work, and says the state first only where work is stopped', () => {
+    expect(rowLabels(inState('deferred'))).toEqual(['Priority', 'State', 'Labels', 'Held by'])
+    expect(rowLabels(inState('blocked'))).toEqual(['State', 'Held by', 'Priority', 'Labels'])
   })
 
   it('has no labels row where there are none and none can be attached', () => {

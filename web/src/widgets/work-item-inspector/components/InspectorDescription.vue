@@ -3,6 +3,9 @@
  * The item's description, and its editor. A task chosen from the editor's `@` list is
  * told when the description is saved, as a comment's is, while its number still stands
  * in the text; the server tells only those the saved text did not name before.
+ *
+ * Cancel and Escape ask before they drop what was written, as every form of the card does
+ * (`useAskedCancel`).
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -11,6 +14,8 @@ import DescriptionVersions from '@/widgets/work-item-inspector/components/Descri
 import { useTabDraft } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
 import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useInspectorMutation.ts'
+
+import { useAskedCancel } from '@/features/discussion-thread/composables/useAskedCancel.ts'
 
 import { updateWorkItemDescription } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
@@ -21,6 +26,7 @@ import { itemTextKey } from '@/shared/lib/sentPlace.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
+import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
@@ -53,6 +59,7 @@ watch([revision, () => props.item.description], ([now, text], [before, was]) => 
   if (now !== before) historyOpen.value = false
   if (text === was && compared.value === before) compared.value = now
 })
+const form = ref<HTMLFormElement | null>(null)
 const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
 const opener = ref<InstanceType<typeof VButton> | null>(null)
 const draft = ref('')
@@ -132,6 +139,7 @@ const editGlyph = computed(() => (props.item.description ? 'edit' : 'plus'))
 /** The button that opened the editor is gone with it, so focus goes where the writing is. */
 async function edit(source: EditSource) {
   historyOpen.value = false
+  asking.value = false
   if (source === 'draft') {
     draft.value = recovered.value.text ?? props.item.description
     compared.value = recovered.value.revision ?? ''
@@ -145,6 +153,7 @@ async function edit(source: EditSource) {
 /** The editor goes with focus inside it, and the button that opened it is back to take that. */
 function closeEditor() {
   editSource.value = null
+  asking.value = false
   previewing.value = false
   recoveryWrite = undefined
   cancelFailed.value = false
@@ -171,7 +180,8 @@ function save() {
     },
   )
 }
-function cancel() {
+function drop() {
+  asking.value = false
   if (editSource.value === 'draft') forget()
   else if (recoveryWrite) {
     if (!saved.undoWrite(recoveryWrite)) {
@@ -185,6 +195,14 @@ function cancel() {
   mentions.forget()
   closeEditor()
 }
+const { asking, cancel } = useAskedCancel(
+  form,
+  () => draft.value === props.item.description && !uploading.value,
+  drop,
+)
+const dropQuestion = computed(() =>
+  t('workItem.discard.question', { drafts: t('workItem.discard.description') }),
+)
 const draftTitle = computed(() =>
   t(
     recovered.value.revision === revision.value
@@ -237,6 +255,7 @@ const draftTitle = computed(() =>
     />
     <form
       v-if="editing"
+      ref="form"
       class="description-form"
       @submit.prevent="save"
     >
@@ -288,6 +307,15 @@ const draftTitle = computed(() =>
           >
         </template>
       </MarkdownEditor>
+      <ConfirmStrip
+        v-if="asking"
+        tone="danger"
+        :message="dropQuestion"
+        :cancel-label="t('workItem.discard.keep')"
+        :confirm-label="t('workItem.discard.confirm')"
+        @cancel="asking = false"
+        @confirm="drop"
+      />
     </form>
     <CollapsibleText
       v-else-if="item.description"

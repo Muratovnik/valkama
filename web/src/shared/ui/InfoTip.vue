@@ -43,8 +43,13 @@ const props = withDefaults(
      * only reads.
      */
     interactive?: boolean
+    /**
+     * Where the panel opens while there is room: over its control, or under it where what the
+     * reader came by stands right above, as a card's title does over its facts.
+     */
+    side?: 'bottom' | 'top'
   }>(),
-  { active: true, interactive: false },
+  { active: true, interactive: false, side: 'top' },
 )
 
 const panelId = useId()
@@ -176,13 +181,13 @@ const GAP = 8
 const GUTTER = 12
 
 /**
- * Centred over its control where there is room above it, below it otherwise, and kept inside
- * the viewport on both axes. `autoUpdate` measures again when the window, a scrolled ancestor
+ * Centred on its control on the side asked for (`side`), on the other where there is no room, and
+ * kept inside the viewport on both axes. `autoUpdate` measures again when the window, a scrolled ancestor
  * or either box changes size.
  */
 const { x, y } = useFloating(anchor, panel, {
   open: isOpen,
-  placement: 'top',
+  placement: () => props.side,
   strategy: 'fixed',
   whileElementsMounted: autoUpdate,
   middleware: [

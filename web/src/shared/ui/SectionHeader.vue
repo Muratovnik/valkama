@@ -14,9 +14,8 @@
  * beside a 28px «На графе», each sized by the section that placed it; the actions slot hands
  * every action the one size, compact, which is what a control riding a dense header is.
  *
- * Over a section that folds (`fold`) the title is the press that folds it, as the headings of the
- * left panel are: its arrow comes up under the pointer and the keyboard and stays while the
- * section is folded, so a row of headings at rest is read as headings.
+ * Over a section that folds (`fold`) the title is the press that folds it, and the arrow after it
+ * says so at rest: shown under the pointer alone, it left the fold to be found by chance.
  */
 import { computed } from 'vue'
 
@@ -48,10 +47,7 @@ defineSlots<{ actions?: (scope: { size: typeof ACTION_SIZE }) => unknown }>()
 </script>
 
 <template>
-  <div
-    class="section-header"
-    :class="{ 'reveal-row': fold }"
-  >
+  <div class="section-header">
     <SectionHeading
       class="section-header-title"
       :as="as"
@@ -77,7 +73,6 @@ defineSlots<{ actions?: (scope: { size: typeof ACTION_SIZE }) => unknown }>()
         <VIcon
           v-if="fold"
           class="section-header-arrow"
-          :class="{ reveal: fold.open }"
           :name="arrow"
           :size="16"
         />
@@ -154,5 +149,3 @@ defineSlots<{ actions?: (scope: { size: typeof ACTION_SIZE }) => unknown }>()
 </style>
 
 <style scoped src="./reach.css"></style>
-
-<style scoped src="./reveal.css"></style>
