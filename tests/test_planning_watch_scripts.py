@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
@@ -894,17 +895,29 @@ class RunTests(Scripts):
         self.assertTrue(ended(int(pid.read_text("utf-8"))))
 
     def test_taking_the_approval_back_stops_a_run_in_progress(self) -> None:
-        allowed = iter([True, False])
-        started = time.monotonic()
-        run = watch_runner.execute(
-            [PYTHON, "-c", "import time; time.sleep(60)"],
-            str(self.one),
-            watch_runner.environment("MAIN-1", cache=str(self.base)),
-            60,
-            lambda: next(allowed),
+        pid = self.base / "script.pid"
+        self.approved(
+            "0",
+            before=f"open({str(pid)!r}, 'w').write(str(os.getpid()))\nimport time; time.sleep(40)",
+            timeout_seconds=60,
         )
-        self.assertIsNone(run)
+        (script_hash,) = self.conn.execute("SELECT script_hash FROM watch_scripts").fetchone()
+
+        def revoke() -> None:
+            # Another process does it as a rule, so another connection to the store does here.
+            while not (pid.exists() and pid.read_text("utf-8")):
+                time.sleep(0.05)
+            with contextlib.redirect_stdout(io.StringIO()):
+                cli.main(["watch-runner", "revoke", script_hash])
+
+        started = time.monotonic()
+        with ThreadPoolExecutor(1) as pool:
+            revoked = pool.submit(revoke)
+            self.assertEqual(0, watch_runner.one_pass(self.conn, STARTED))
+            revoked.result()
         self.assertLess(time.monotonic() - started, 30)
+        self.assertTrue(ended(int(pid.read_text("utf-8"))))
+        self.assertEqual(["watch_expired"], [action for action, _detail in self.ended()])
 
     def test_a_script_learns_the_item_and_no_secret(self) -> None:
         given = {
