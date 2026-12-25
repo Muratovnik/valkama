@@ -121,22 +121,34 @@
                 "do": "defer",
                 "item": "MAIN-41",
                 "line": {
-                  "key": "defer",
+                  "key": "defer_when",
                   "values": {
                     "reason": "Waits for the owner to ask again.",
                     "reference": "MAIN-41",
                     "then": "ask",
                     "title": "Export of the old route",
-                    "until": "2026-01-02"
+                    "until": "2026-01-02",
+                    "when": {
+                      "key": "signal",
+                      "values": {
+                        "signal": "vendor-replied"
+                      }
+                    }
                   }
                 },
                 "reason": "Waits for the owner to ask again.",
                 "seen": {
                   "state": "triage"
                 },
-                "text": "Put MAIN-41 «Export of the old route» off until 2099-01-01, then ask: Waits for the owner to ask again.",
+                "text": "Put MAIN-41 «Export of the old route» off until 2099-01-01, or on the signal vendor-replied, then ask: Waits for the owner to ask again.",
                 "then": "ask",
-                "until": "2026-01-02"
+                "until": "2026-01-02",
+                "when": {
+                  "on": "signal",
+                  "params": {
+                    "signal": "vendor-replied"
+                  }
+                }
               }
             ],
             "id": "later",

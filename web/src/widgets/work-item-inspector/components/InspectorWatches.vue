@@ -14,13 +14,16 @@
  * (`cancel`), so a refusal stands in the card's band in the server's words as every write's does,
  * and the card reads the item again, which takes the row away.
  *
+ * One Valkama reads over the network says how its checks go under its condition: what stands there
+ * now, when it was read, and since when and why it cannot be. A site's words in it are plain text.
+ *
  * A signal's note is kept on a watch that fired, never on a waiting one, so no row shows one.
  *
  * The condition is said in the interface's words from its key and values (`useComposedText`); the
  * server's English is what an agent reads.
  *
  * Each row carries `data-watch` with its id, and its condition and its quiet lines
- * `data-watch-part`, `condition`, `detail` or `ended`, by which a check measures them.
+ * `data-watch-part`, `condition`, `checked`, `detail` or `ended`, by which a check measures them.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -80,6 +83,7 @@ const rows = computed(() =>
         id: watch.watch_id,
         condition: composed.watch(watch.condition_message),
         waits,
+        checked: watch.checked ? composed.checked(watch.checked).join(' · ') : '',
         does: waits ? does(watch) : '',
         /** How its script broke. */
         ended: watch.outcome_message ? composed.outcome(watch.outcome_message) : '',
@@ -142,6 +146,13 @@ function cancel(watchId: string) {
             :size="16"
           />
         </VButton>
+        <p
+          v-if="row.checked"
+          class="watch-detail"
+          data-watch-part="checked"
+        >
+          {{ row.checked }}
+        </p>
         <p
           v-if="row.ended"
           class="watch-detail watch-broken"
@@ -232,6 +243,7 @@ function cancel(watchId: string) {
   margin: 0;
   color: var(--color-text-tertiary);
   font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 
 .watch-broken {

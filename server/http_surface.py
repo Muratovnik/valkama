@@ -2443,6 +2443,7 @@ def serve_main(
         cleanup.callback(analytics_api.close)
         cleanup.callback(housekeeping.start_pulse(_report).stop)
         cleanup.callback(housekeeping.start_planning_sweep(_report).stop)
+        cleanup.callback(housekeeping.start_condition_checks(_report).stop)
         if primary:
             backups = housekeeping.start_backups(_report)
             if backups is not None:

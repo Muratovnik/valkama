@@ -7,6 +7,7 @@
 
 import { watchConditionSchema, watchOutcomeSchema } from '@/shared/api/composedTextModel.ts'
 import { boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
+import { checkedSchema } from '@/shared/api/outsideConditionModel.ts'
 import { callField, serverText } from '@/shared/api/planningText.ts'
 import { enumField, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 
@@ -34,6 +35,8 @@ export const watchSchema = strictObject({
   since: boundedText(ISO, 96),
   expires_at: boundedText(ISO, 96),
   state: enumField(['waiting', 'fired', 'expired', 'cancelled'] as const),
+  /** How its checks go, on a waiting one Valkama reads over the network. */
+  checked: checkedSchema.optional(),
   ended_at: boundedText(ISO, 96).optional(),
   outcome: serverText().optional(),
   /** How it ended by its key and values; null for one that ended before the store kept them. */

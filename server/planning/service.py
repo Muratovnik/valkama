@@ -23,7 +23,7 @@ import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import cast
 
-from .. import utc_time
+from .. import utc, utc_time
 from ..sqlite_snapshot import read_snapshot, savepoint, write_lock
 from . import agents as planning_agents
 from . import (
@@ -31,6 +31,7 @@ from . import (
     calls,
     closing,
     composed,
+    condition_state,
     conditions,
     decisions,
     deferral,
@@ -2692,6 +2693,7 @@ def defer_work_item(
     until: object = None,
     reason: object = None,
     then: object = None,
+    when: object = None,
     force: bool = False,
     expected_revision: int | None = None,
     author: str | None = None,
@@ -2711,7 +2713,12 @@ def defer_work_item(
     first. A claim of another session is refused without `force`, which records it as
     overridden. The answer names the condition as `deferred`.
 
-    An item put off already needs one of `until`, `reason` and `then` alone, and what is not
+    `when` is a condition of the registry (`conditions`) that brings the work back before the
+    day or time in `until`, which it needs: the latest it waits. It stands with that `until`:
+    a call that names a new `until` and no `when` puts the work off without it, and says so
+    in `warnings`.
+
+    An item put off already needs one of `until`, `reason`, `then` and `when` alone, and what is not
     named stands as it was: a count of new comments starts anew only with a new `until`,
     and the question whether to take the work up again ends with the old condition, or once
     `then` says the work goes back by itself. What a person chose for `then` an agent does
@@ -2734,9 +2741,10 @@ def defer_work_item(
             f"[{deferral.TAG}] {named} is closed: reopen it before putting it off"
         )
     kept = deferral.held(conn, identity) if current["category"] == "deferred" else None
-    if kept is not None and until is None and reason is None and then is None:
+    if kept is not None and until is None and reason is None and then is None and when is None:
         raise model.PlanningError(
-            f"[{deferral.TAG}] {named} is put off already: name what changes, until, reason or then"
+            f"[{deferral.TAG}] {named} is put off already: name what changes, until, reason,"
+            " then or when"
         )
     why = kept.reason if kept is not None and reason is None else _put_off_reason(reason)
     condition = (
@@ -2744,6 +2752,7 @@ def defer_work_item(
         if kept is not None and until is None
         else _condition(conn, row, until)
     )
+    stated = _stated_when(conn, row, when, condition)
     said = condition.said
     chosen = _then_chosen(conn, named, then, kept)
     target: sqlite3.Row | None = (
@@ -2765,7 +2774,7 @@ def defer_work_item(
         answer = read_model.present(conn, row, full=True)
         answer["warnings"] = warnings
         answer["waits_for_owner"] = _ask_about_put_off(
-            conn, row, condition, why, chosen or deferral.WORK, author
+            conn, row, condition, why, chosen or deferral.WORK, author, stated
         ).answer()
         return answer
     accepted = (
@@ -2787,7 +2796,7 @@ def defer_work_item(
             conn,
             _last_event(conn, identity, "transitioned"),
             "goal_defer",
-            _put_off_what(named, condition, why),
+            _put_off_what(conn, named, condition, why, stated),
         )
     call = calls.call_id(conn, identity)
     kept_then = None if kept is None else kept.then
@@ -2796,12 +2805,15 @@ def defer_work_item(
     asked_no_more = (
         kept is None
         or until is not None
+        or when is not None
         or (chosen == deferral.WORK and (kept_then is None or kept_then.action != chosen))
     )
     if asked_no_more:
         questions.end(conn, identity, "withdrawn", author, purpose=deferral.RETURN)
     # An item put off again keeps the acceptance its first put-off took: it has none since.
-    renewed = kept is None or until is not None or reason is not None
+    renewed = kept is None or until is not None or reason is not None or when is not None
+    standing = None if kept is None or until is not None else kept.when
+    waits, preview = (standing, None) if stated is None else _set_when(stated)
     deferral.put(
         conn,
         identity,
@@ -2812,7 +2824,7 @@ def defer_work_item(
         reason=why,
         call_id=call if kept is None or renewed else kept.call_id,
         since=deferral.stamp(leases.utc_now()) if kept is None or renewed else kept.since,
-        when=None if kept is None else kept.when,
+        when=waits,
         then=kept_then if chosen is None else deferral.Then(chosen, call),
         accepted=accepted if kept is None else kept.accepted,
         came=not asked_no_more,
@@ -2824,6 +2836,15 @@ def defer_work_item(
     }
     if forced:
         answer["overridden"] = forced
+    if preview is not None:
+        answer["deferred"] = {**answer["deferred"], "untrusted_preview": preview}
+    if kept is not None and kept.when is not None and waits is None:
+        gone = conditions.said(conn, kept.when.condition, kept.when.read_params()).text
+        answer["warnings"] = [
+            *answer.get("warnings", []),
+            f"{named} no longer comes back {gone}: that went with the until this call"
+            " replaced; name when beside until to keep it",
+        ]
     return answer
 
 
@@ -2832,7 +2853,8 @@ def defer_again(conn: sqlite3.Connection, identity: str, until: object) -> None:
 
     The item stays where it stands; its condition is the new one, set by the call of
     the answer, not yet come, with the reason and the start it was put off with. A count
-    of new comments starts with the answer. The owner has not said to do it, so they are
+    of new comments starts with the answer, and the condition that stood beside the old
+    `until` goes with it. The owner has not said to do it, so they are
     asked again when the condition comes. The answer's own event is the history of it.
     """
 
@@ -2853,7 +2875,6 @@ def defer_again(conn: sqlite3.Connection, identity: str, until: object) -> None:
         reason=kept.reason,
         call_id=call,
         since=kept.since,
-        when=kept.when,
         then=deferral.Then(deferral.ASK, call),
         accepted=kept.accepted,
     )
@@ -2917,6 +2938,10 @@ def _return_waiting(
     return [reference for reference in found if reference is not None]
 
 
+#: The most characters of why work came back a move notes beside the state it names.
+_RETURN_NOTE = 440
+
+
 def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
     """Bring one put-off item back, its condition having come; its reference.
 
@@ -2926,7 +2951,8 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
     work or to triage it moves with `transitioned` (`ready: returned, date 2026-12-01`), or
     `opened` for a goal or stage, and `returned` (`date 2026-12-01`, `comments 3`,
     `completed MAIN-12`) side by side, what it came back with kept beside that event
-    (`deferral.returned_with`), and its condition goes with the move; a goal the owner
+    (`deferral.returned_with`), and its condition goes with the move. One of the registry
+    comes back with that condition's own outcome, one that will never come included; a goal the owner
     decides on waits in triage on their question about it, as one an agent proposes does.
     Where the owner is asked first it stays put off: its condition is marked come and the
     question is whether to do it, put it off again or drop it. A condition that
@@ -2950,6 +2976,11 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
             return None
         kept = deferral.held(conn, due.work_item_id)
         back = put_off_returns.decide(conn, row, kept, participation.load(conn))
+        if due.because == deferral.WHEN and due.outcome is None and kept and kept.when:
+            # It came before the row was set back, and the row kept with what.
+            arrival = condition_state.arrival(kept.when.checked)
+            assert arrival is not None  # noqa: S101 - `deferral.due` reads the same key
+            due = dataclasses.replace(due, outcome=arrival[0], note=arrival[1])
         if back.target is None or deferral.came(conn, due.work_item_id):
             return _ask_put_off_came(conn, row, reference, due, item)
         came = deferral.because_text(due, item)
@@ -2957,13 +2988,20 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
             conn,
             due.work_item_id,
             str(back.target["state_id"]),
-            reason=f"returned, {came.text}",
+            reason=f"returned, {came.text}"[:_RETURN_NOTE],
             author=deferral.AUTHOR,
             restored=back.accepted,
         )
-        deferral.returned_with(
-            conn, _log(conn, due.work_item_id, "returned", came.text, deferral.AUTHOR), came
+        because = came.text
+        if due.outcome is not None:
+            # What came says nothing by its first word, as a day or an item does.
+            because = f"{deferral.WHEN} {because}"
+        if due.note is not None:
+            because += f"; {watches.UNTRUSTED}: {due.note}"
+        event = _log(
+            conn, due.work_item_id, "returned", because[:EVENT_DETAIL_LIMIT], deferral.AUTHOR
         )
+        deferral.returned_with(conn, event, came, due.note)
         if back.asks_goal:
             # A goal back in triage is the owner's to take on again, as one an agent
             # proposes: Valkama asks, and the answer decides it.
@@ -2995,6 +3033,9 @@ def _ask_put_off_came(
 
     if not _reached(conn, due):
         return None
+    if due.outcome is not None:
+        _keep_arrival(conn, due)
+        return _ask_when_came(conn, row, reference, due.outcome, due.note)
     moment = deferral.said(str(due.until_at)) if due.because == deferral.DATE else None
     counted = due.until_comments if due.because == deferral.COMMENTS else None
     if moment is not None:
@@ -3015,6 +3056,46 @@ def _ask_put_off_came(
             until=moment,
             item=None if moment is not None or counted is not None else item,
             comments=counted,
+        ),
+        fields=request_model.fields(
+            request_model.return_fields(container=row["kind"] == model.CONTAINER_KIND)
+        ),
+        author=deferral.AUTHOR,
+        purpose=deferral.RETURN,
+    )
+    return reference
+
+
+def _keep_arrival(conn: sqlite3.Connection, due: deferral.Due) -> None:
+    """Keep on the row what came while the owner is asked: a signal comes once."""
+
+    kept = deferral.held(conn, due.work_item_id)
+    if kept is not None and kept.when is not None and due.outcome is not None:
+        arrived = condition_state.arrived(kept.when.checked, due.outcome, due.note)
+        deferral.note_check(conn, due.work_item_id, arrived)
+
+
+def _ask_when_came(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    reference: str,
+    outcome: composed.Text,
+    note: str | None,
+) -> str:
+    """`_ask_put_off_came` for a condition of the registry, which came or never will."""
+
+    noted = "" if note is None else f" ({watches.UNTRUSTED}: {note})"
+    questions.ask(
+        conn,
+        str(row["work_item_id"]),
+        kind="question",
+        prompt=composed.question(
+            "put_off_when_came",
+            f"{reference} was put off, and its wait is over: {outcome.text}{noted}. Do it, put"
+            " it off again, or drop it.",
+            reference=reference,
+            outcome=outcome.message(),
+            note=note,
         ),
         fields=request_model.fields(
             request_model.return_fields(container=row["kind"] == model.CONTAINER_KIND)
@@ -3063,7 +3144,8 @@ def set_watch(
     )
     if spec.action == watches.TO_TRIAGE:
         _refuse_kept(conn, row, "set a watch that moves it to triage")
-    return watches.put(conn, row, spec, author=author)
+    record = watches.put(conn, row, spec, author=author)
+    return record if spec.preview is None else {**record, "untrusted_preview": spec.preview}
 
 
 def _request_row(conn: sqlite3.Connection, named: object) -> sqlite3.Row:
@@ -3097,33 +3179,60 @@ def send_signal(
     name: object,
     note: object = None,
 ) -> dict:
-    """`signal`: fire every waiting watch on the item that waits for `name`; refused
-    (`signal_unexpected`) when none does. The note is kept as untrusted text. The watches
-    fire as Valkama's own call; the sender's call keeps a row of its own."""
+    """`signal`: fire every waiting watch on the item that waits for `name`, and bring the item
+    back when it is put off until that signal (`returned`); refused (`signal_unexpected`)
+    when nothing on it waits for one. The note is kept as untrusted text. Both are Valkama's
+    own calls; the sender's call keeps a row of its own."""
 
     row = read_model.item_row(conn, reference)
     named = conditions.signal_name(name, "signal.name")
     kept = watches.note_text(note)
+    identity = str(row["work_item_id"])
     expecting = watches.signalled(conn, row, named)
+    put_off = _put_off_until_signal(conn, identity, named)
+    if not expecting and not put_off:
+        raise conditions.WatchRefusedError(
+            "signal_unexpected",
+            409,
+            f"nothing on {read_model.reference(conn, row)} waits for the signal {named}",
+        )
     came = composed.outcome("signal", f"the signal {named} came", signal=named, did=None)
     fired = end_watches(conn, [watches.Due(watch, "fired", came, kept) for watch in expecting])
-    return {"signal": named, "fired": fired}
+    # A watch's own action may have moved the item out of its put-off.
+    if put_off and deferral.held(conn, identity) is not None:
+        return_deferred(
+            conn, deferral.Due(identity, deferral.WHEN, None, None, outcome=came, note=kept)
+        )
+    return {"signal": named, "fired": fired, "returned": put_off}
+
+
+def _put_off_until_signal(conn: sqlite3.Connection, identity: str, name: str) -> bool:
+    """Whether the item is put off until the signal `name`, and it has not come."""
+
+    kept = deferral.held(conn, identity)
+    return (
+        kept is not None
+        and kept.when is not None
+        and kept.when.condition == "signal"
+        and kept.when.read_params()["signal"] == name
+        and not deferral.came(conn, identity)
+    )
 
 
 def end_watches(conn: sqlite3.Connection, dues: Sequence[watches.Due]) -> list[str]:
     """End each watch as its `Due` says, as Valkama's own call (`watches.TOOL`); the ids
-    of those it ended. A fired watch does what it was set to do in the same write, and
-    what that writes brings no other watch (`watches.quiet`)."""
+    of those it ended. One that fired or expired does what it was set to do in the same
+    write, since its wait is over either way, and what that writes brings no other watch
+    (`watches.quiet`)."""
 
     ended: list[str] = []
     for due in dues:
         with calls.bind(calls.valkama(), watches.TOOL), watches.quiet(conn):
             act = None
-            if due.state == "fired":
-                watch = due.watch
+            if due.state != "cancelled":
 
-                def act(watch: sqlite3.Row = watch) -> composed.Text | None:
-                    return _watch_acts(conn, watch)
+                def act(due: watches.Due = due) -> composed.Text | None:
+                    return _watch_acts(conn, due)
 
             if watches.end(conn, due, act=act) is not None:
                 ended.append(str(due.watch["watch_id"]))
@@ -3133,15 +3242,18 @@ def end_watches(conn: sqlite3.Connection, dues: Sequence[watches.Due]) -> list[s
 def sweep_watches(conn: sqlite3.Connection, *, limit: int) -> int:
     """The sweep's step: what the clock brought ends, at most `limit` watches."""
 
-    return len(end_watches(conn, watches.time_due(conn, limit)))
+    closed = end_watches(conn, watches.left_on_closed(conn)[:limit])
+    return len(closed) + len(end_watches(conn, watches.time_due(conn, limit - len(closed))))
 
 
-def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text | None:
-    """What a fired watch does beyond waking: its item back to triage, or a question to
-    the owner; what that did (`composed.OUTCOME_ACTS`), or None for a wake."""
+def _watch_acts(conn: sqlite3.Connection, due: watches.Due) -> composed.Text | None:
+    """What a watch that fired or expired does beyond waking: its item back to triage, or a
+    question to the owner; what that did (`composed.OUTCOME_ACTS`), or None for a wake and
+    for an action of another build, which this one does not know."""
 
+    watch = due.watch
     action = str(watch["action"])
-    if action == "wake":
+    if action not in ("ask", watches.TO_TRIAGE):
         return None
     item_id = str(watch["work_item_id"])
     row = read_model.item_by_id(conn, item_id)
@@ -3151,13 +3263,7 @@ def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text |
             conn,
             item_id,
             kind="question",
-            prompt=composed.question(
-                "watch_fired",
-                f"A watch on {reference} fired: {watches.said(conn, watch)}."
-                " What should happen next?",
-                reference=reference,
-                condition=watches.condition(conn, watch).message(),
-            ),
+            prompt=_watch_question(conn, due, reference),
             fields=request_model.fields(list(WATCH_ASK_FIELDS)),
             author=watches.AUTHOR,
         )
@@ -3187,7 +3293,7 @@ def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text |
                 conn,
                 item_id,
                 str(target["state_id"]),
-                reason=wait_outcomes.reason(watch, "fired"),
+                reason=wait_outcomes.reason(watch, due.state),
                 author=watches.AUTHOR,
             )
     except model.PlanningError as error:
@@ -3195,6 +3301,26 @@ def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text |
             "refused", f"it stays where it stood: {error}", refusal=str(error)
         )
     return composed.outcome_act("to_triage", "back to triage")
+
+
+def _watch_question(conn: sqlite3.Connection, due: watches.Due, reference: str) -> composed.Text:
+    condition = watches.condition(conn, due.watch)
+    if due.state == "fired":
+        return composed.question(
+            "watch_fired",
+            f"A watch on {reference} fired: {watches.said(conn, due.watch)}."
+            " What should happen next?",
+            reference=reference,
+            condition=condition.message(),
+        )
+    return composed.question(
+        "watch_ended",
+        f"A watch on {reference} waited {condition.text}, and ended without it:"
+        f" {due.outcome.text}. What should happen next?",
+        reference=reference,
+        condition=condition.message(),
+        outcome=due.outcome.message(),
+    )
 
 
 def unseen_outcomes(
@@ -3266,9 +3392,26 @@ def _goal_defer(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
     return participation.load(conn).mode(str(row["planning_space_id"]), "goal_defer")
 
 
-def _put_off_what(reference: str, condition: _Condition, why: str) -> composed.Text:
+def _put_off_what(
+    conn: sqlite3.Connection,
+    reference: str,
+    condition: _Condition,
+    why: str,
+    when: conditions.Stated | None = None,
+) -> composed.Text:
     """What the summary of decisions says of putting a goal or stage off."""
 
+    if when is not None:
+        waits = conditions.said(conn, when.condition, when.params)
+        return composed.decision(
+            "put_off_when",
+            f"put off {reference} until {condition.said}, or {waits.text}: {why}",
+            reference=reference,
+            until=condition.named,
+            comments=condition.comments,
+            reason=why,
+            when=waits.message(),
+        )
     return composed.decision(
         "put_off",
         f"put off {reference} until {condition.said}: {why}",
@@ -3286,6 +3429,7 @@ def _ask_about_put_off(
     why: str,
     then: str,
     author: str | None,
+    when: conditions.Stated | None = None,
 ) -> pending.Waiting:
     """Ask the owner whether to put off an accepted goal or stage an agent puts off until
     `condition`, which waits on the answer (`requests.carry_out`): keep it, put it off, the
@@ -3295,30 +3439,41 @@ def _ask_about_put_off(
     reference = read_model.reference(conn, row)
     until = condition.said
     asks = " Once that comes, you are asked again." if then == deferral.ASK else ""
+    waits = None if when is None else conditions.said(conn, when.condition, when.params)
+    either = "" if waits is None else f", or {waits.text}"
+    values = {
+        "reference": reference,
+        "kind": closing.container_word(row),
+        "title": str(row["title"]),
+        "until": condition.named,
+        "comments": condition.comments,
+        "reason": why,
+        "then": then,
+        **({} if waits is None else {"when": waits.message()}),
+    }
     return pending.ask(
         conn,
         str(row["work_item_id"]),
         "goal_defer",
         pending.Proposal(
             "defer",
-            {"until": until, "reason": why, "then": then},
-            _put_off_what(reference, condition, why),
+            {
+                "until": until,
+                "reason": why,
+                "then": then,
+                **({} if when is None else {"when": when.stored()}),
+            },
+            _put_off_what(conn, reference, condition, why, when),
             reason=why,
             proposed={"until": until},
         ),
         purpose="goal",
         prompt=composed.question(
-            "put_off_asked",
+            "put_off_asked" if waits is None else "put_off_when_asked",
             f"An agent puts off {reference}, an accepted {closing.container_word(row)}:"
-            f" {model.sentence(row['title'])} Until {until}. Its reason: {model.sentence(why)}"
-            f"{asks} Keep it, put it off, or drop it.",
-            reference=reference,
-            kind=closing.container_word(row),
-            title=str(row["title"]),
-            until=condition.named,
-            comments=condition.comments,
-            reason=why,
-            then=then,
+            f" {model.sentence(row['title'])} Until {until}{either}. Its reason:"
+            f" {model.sentence(why)}{asks} Keep it, put it off, or drop it.",
+            **values,
         ),
         fields=request_model.fields(request_model.put_off_fields(until)),
         author=author,
@@ -3339,19 +3494,82 @@ class _Condition:
 
 
 def put_off_checked(
-    conn: sqlite3.Connection, row: sqlite3.Row, until: object, reason: object, then: object
-) -> str | None:
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    until: object,
+    reason: object,
+    then: object,
+    when: object = None,
+) -> tuple[str | None, conditions.Stated | None]:
     """What a put-off of `row` until `until` for `reason` chooses to be done once it comes
     back: `work` where `then` names nothing, and None, which leaves the standing choice, where
-    it names nothing on work put off already. Checked as `defer_work_item` checks the three
-    before it writes, and refused as it refuses them; nothing is written."""
+    it names nothing on work put off already; and its condition `when`. Checked as
+    `defer_work_item` checks the four before it writes, and refused as it refuses them;
+    nothing is written."""
 
     _put_off_reason(reason)
-    _condition(conn, row, until)
+    condition = _condition(conn, row, until)
+    stated = _stated_when(conn, row, when, condition)
+    if isinstance(stated, _Read):
+        stated = conditions.Stated(stated.condition, stated.params)
     chosen = _then(then)
     if chosen is None and deferral.held(conn, str(row["work_item_id"])) is None:
-        return deferral.WORK
-    return chosen
+        chosen = deferral.WORK
+    return chosen, stated
+
+
+@dataclasses.dataclass(frozen=True)
+class _Read(conditions.Stated):
+    """A condition read ahead of this very write: what its row keeps of that read, and the
+    untrusted start of what was found."""
+
+    checked: deferral.Checked = dataclasses.field(default_factory=deferral.Checked)
+    preview: str | None = None
+
+
+def _stated_when(
+    conn: sqlite3.Connection, row: sqlite3.Row, when: object, until: _Condition
+) -> conditions.Stated | None:
+    """The condition `when` names for the item, refused as its kind refuses it, or one an
+    earlier call checked; None when none is named."""
+
+    if when is None:
+        return None
+    if until.until_at is None:
+        raise model.PlanningError(
+            f"[{deferral.TAG}] when goes with a day or a time in until, the latest the work"
+            " waits: send until such as 2026-12-01 beside it"
+        )
+    if isinstance(when, conditions.Stated):
+        return when
+    if not isinstance(when, Mapping):
+        raise model.PlanningError(f"[{deferral.TAG}] when is an object: send {{on, ...}}")
+    kind = conditions.named(conditions.DEFER, when, own=frozenset())
+    now = leases.utc_now()
+    asked = conditions.Asked(
+        conn,
+        row,
+        now,
+        max(1, (utc.parse(until.until_at) - now).days),
+        lambda named: read_model.item_row(conn, named),
+        lambda named: _request_row(conn, named),
+    )
+    params, checked, preview = conditions.set_now(kind, kind.parse(asked, when), now)
+    return _Read(kind.name, params, checked, preview)
+
+
+def _set_when(stated: conditions.Stated) -> tuple[deferral.When, str | None]:
+    """The condition as its row keeps it from now on, and the start of what was read."""
+
+    since = deferral.stamp(leases.utc_now())
+    kind = conditions.known(stated.condition)
+    if isinstance(stated, _Read):
+        checked, preview = stated.checked, stated.preview
+    else:
+        due = since if kind is not None and kind.every is not None else None
+        checked, preview = deferral.Checked(next_check_at=due), None
+    params = model.dumps(dict(stated.params))
+    return deferral.When(stated.condition, params, since, checked), preview
 
 
 def _then(value: object) -> str | None:
@@ -4851,6 +5069,8 @@ def marking(conn: sqlite3.Connection, person: waiting.Place | None = None) -> It
         # before its containers settle, so what a watch's action moved settles with it.
         if write is not None:
             end_watches(conn, watches.event_due(conn, write))
+            # What the close itself brought has fired: the rest waits on a closed item.
+            end_watches(conn, watches.left_on_closed(conn))
     baselines.settle(conn, settled.marked)
     if person is not None:
         waiting.after_person(conn, person)

@@ -12,6 +12,11 @@ watch does (`service.fire_watch`) and calls this module for the row and its even
   write left and fires what they brought (`event_due`). The clock is the sweep's
   (`time_due`): a moment come, a silence long enough, an expiry, and a condition that can
   no longer come. A signal fires in the write that sends it (`signalled`).
+- **The world outside** is read by `condition_checks`, which keeps on the row how that went
+  (`note_check`). An expiry waits for a check that was due before it, so that a condition
+  that came while the machine was off is told as one that came.
+- **Its item closes**: what waits on it ends as cancelled at the end of that write
+  (`left_on_closed`), after what the close itself brought.
 - **Once.** A watch ends by one UPDATE that requires it to be waiting, with its event in
   the same write (`end`): a second pass, or a second write, finds it ended.
 - **Its outcome** is stored in English, which its event's line and an agent read, with the
@@ -33,13 +38,14 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import dataclasses
 import json
 import sqlite3
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import calls, composed, conditions, deferral, leases, model
+from . import calls, composed, condition_state, conditions, deferral, leases, model
 from .conditions import WatchRefusedError
 from .store import WATCH_EVENTS, WATCH_WAKES
 
@@ -80,21 +86,24 @@ SIGNAL_FIELDS = frozenset({"name", "note"})
 _COLUMNS = (
     "watch_id, work_item_id, condition, params, action, wakes, session_id, agent_id, set_call,"
     " since, expires_at, state, ended_at, ended_call, ended_event, outcome, note, outcome_key,"
-    " outcome_values"
+    " outcome_values, seen, checked_at, next_check_at, check_error, check_error_since,"
+    " check_failures"
 )
 
 
 @dataclass(frozen=True)
 class Spec:
     """A watch as written, checked: its condition with its parameters, what it does and until
-    when; `checked` says a process outside every write reads the condition (`Kind.every`)."""
+    when; `checked` is what its first read left and when a process outside every write reads
+    it next (`Kind.every`), and `preview` the start of what that read found, untrusted."""
 
     condition: str
     params: Mapping[str, object]
-    checked: bool
+    checked: deferral.Checked
     action: str
     wakes: str
     expires_at: str
+    preview: str | None = None
 
 
 @dataclass
@@ -145,14 +154,8 @@ def check(
         raise conditions.impossible(
             f"{conditions.reference(conn, item)} is closed: set a watch on an open item"
         )
-    return Spec(
-        kind.name,
-        kind.parse(asked, entry),
-        kind.every is not None,
-        _STORED[named],
-        wakes,
-        stamp(asked.expires),
-    )
+    params, checked, preview = conditions.set_now(kind, kind.parse(asked, entry), asked.now)
+    return Spec(kind.name, params, checked, _STORED[named], wakes, stamp(asked.expires), preview)
 
 
 def put(conn: sqlite3.Connection, item: sqlite3.Row, spec: Spec, *, author: str | None) -> dict:
@@ -191,8 +194,8 @@ def put(conn: sqlite3.Connection, item: sqlite3.Row, spec: Spec, *, author: str 
     call = calls.call_id(conn, item_id)
     conn.execute(
         "INSERT INTO work_item_watches(watch_id, work_item_id, condition, params, action, wakes,"
-        " session_id, agent_id, set_call, since, expires_at, next_check_at)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        " session_id, agent_id, set_call, since, expires_at, seen, checked_at, next_check_at)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             watch_id,
             item_id,
@@ -205,7 +208,9 @@ def put(conn: sqlite3.Connection, item: sqlite3.Row, spec: Spec, *, author: str 
             call,
             since,
             spec.expires_at,
-            since if spec.checked else None,
+            spec.checked.seen,
+            spec.checked.checked_at,
+            spec.checked.next_check_at,
         ),
     )
     found = row(conn, watch_id)
@@ -309,6 +314,10 @@ def _ran_out() -> composed.Text:
     return composed.outcome("ran_out", EXPIRED)
 
 
+def _item_closed() -> composed.Text:
+    return composed.outcome("item_closed", "the item it stood on closed")
+
+
 def cancelled(by: str) -> composed.Text:
     """A cancel, by the `owner` or by the `session` that set the watch."""
 
@@ -330,7 +339,7 @@ def params(watch: sqlite3.Row) -> dict[str, object]:
     return found
 
 
-def _due(watch: sqlite3.Row, answer: conditions.Answer) -> Due | None:
+def due(watch: sqlite3.Row, answer: conditions.Answer) -> Due | None:
     """The end a read of the condition brings: a condition that came fires the watch, one
     that never will ends it, and nothing else ends it before its time."""
 
@@ -378,9 +387,9 @@ def event_due(conn: sqlite3.Connection, write: Write) -> list[Due]:
             waits = conditions.Wait(params(watch), str(watch["since"]))
             if (kind.name, str(waits.params[kind.brought_by.param])) not in happened:
                 continue
-            due = _due(watch, kind.read(conn, waits, now))
-            if due is not None:
-                found.append(due)
+            brings = due(watch, kind.read(conn, waits, now))
+            if brings is not None:
+                found.append(brings)
     return found
 
 
@@ -394,18 +403,70 @@ def time_due(conn: sqlite3.Connection, limit: int) -> list[Due]:
     for watch in _waiting(conn):
         if len(found) >= limit:
             break
-        due = _swept(conn, watch, now)
-        if due is None and str(watch["expires_at"]) <= at:
-            due = Due(watch, "expired", _ran_out())
-        if due is not None:
-            found.append(due)
+        brings = _swept(conn, watch, now)
+        if brings is None and str(watch["expires_at"]) <= at and not _check_owed(watch):
+            brings = Due(watch, "expired", _ran_out())
+        if brings is not None:
+            found.append(brings)
     return found
+
+
+def _check_owed(watch: sqlite3.Row) -> bool:
+    """Whether a check of the world outside was due before the watch expired and was not made:
+    the machine was off. The check tells what came; one that fails moves its time on, past
+    the expiry, which then stands."""
+
+    kind = _kind(watch)
+    due = watch["next_check_at"]
+    return kind is not None and kind.outside is not None and due <= watch["expires_at"]
+
+
+def left_on_closed(conn: sqlite3.Connection) -> list[Due]:
+    """The watches still waiting on an item that closed, to end as cancelled."""
+
+    rows = conn.execute(
+        f"SELECT {', '.join(f'w.{name.strip()}' for name in _COLUMNS.split(','))}"  # noqa: S608 - constant columns
+        " FROM work_item_watches w JOIN work_items i ON i.work_item_id = w.work_item_id"
+        " JOIN workflow_states s ON s.state_id = i.state_id AND s.is_terminal = 1"
+        " WHERE w.state = 'waiting' ORDER BY w.since, w.rowid"
+    ).fetchall()
+    return [Due(watch, "cancelled", _item_closed()) for watch in rows]
+
+
+def checked(watch: sqlite3.Row) -> deferral.Checked:
+    """How the last checks of the watch's condition went, as its row keeps it."""
+
+    return deferral.Checked(
+        seen=watch["seen"],
+        checked_at=watch["checked_at"],
+        next_check_at=watch["next_check_at"],
+        error=watch["check_error"],
+        error_since=watch["check_error_since"],
+        failures=int(watch["check_failures"]),
+    )
+
+
+def waiting_for_outside(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """The waiting watches whose condition is of the world outside, oldest first."""
+
+    found = ((watch, _kind(watch)) for watch in _waiting(conn))
+    return [watch for watch, kind in found if kind is not None and kind.outside is not None]
+
+
+def note_check(conn: sqlite3.Connection, watch_id: str, checked: deferral.Checked) -> None:
+    """Keep how a check of the watch's condition went."""
+
+    conn.execute(
+        "UPDATE work_item_watches SET seen = ?, checked_at = ?, next_check_at = ?,"
+        " check_error = ?, check_error_since = ?, check_failures = ? WHERE watch_id = ?",
+        (*dataclasses.astuple(checked), watch_id),
+    )
 
 
 def pending(conn: sqlite3.Connection) -> bool:
     """Whether the clock has brought anything: what the sweep asks without the write lock."""
 
-    return bool(time_due(conn, 1))
+    return bool(time_due(conn, 1) or left_on_closed(conn))
 
 
 def _swept(conn: sqlite3.Connection, watch: sqlite3.Row, now: datetime) -> Due | None:
@@ -413,14 +474,14 @@ def _swept(conn: sqlite3.Connection, watch: sqlite3.Row, now: datetime) -> Due |
     if kind is None or kind.every is not None:
         return None
     waits = conditions.Wait(params(watch), str(watch["since"]))
-    return _due(watch, (kind.swept or kind.read)(conn, waits, now))
+    return due(watch, (kind.swept or kind.read)(conn, waits, now))
 
 
 def signalled(conn: sqlite3.Connection, item: sqlite3.Row, name: str) -> list[sqlite3.Row]:
     """The waiting watches on `item` that wait for the signal `name`
-    (`conditions.signal_name`); refused when none."""
+    (`conditions.signal_name`)."""
 
-    rows = [
+    return [
         watch
         for watch in _waiting(conn)
         if watch["work_item_id"] == item["work_item_id"]
@@ -428,13 +489,6 @@ def signalled(conn: sqlite3.Connection, item: sqlite3.Row, name: str) -> list[sq
         and _kind(watch) is not None
         and params(watch)["signal"] == name
     ]
-    if not rows:
-        raise WatchRefusedError(
-            "signal_unexpected",
-            409,
-            f"no watch on {conditions.reference(conn, item)} waits for the signal {name}",
-        )
-    return rows
 
 
 def note_text(note: object) -> str | None:
@@ -459,8 +513,8 @@ def end(
     the event's id, or None when it had ended already.
 
     The row is ended first, by an UPDATE that requires it to be waiting, so a second
-    pass or write finds it ended and does nothing. `act` then does what a fired watch
-    does, and what it says joins the outcome the event records, in its English and as
+    pass or write finds it ended and does nothing. `act` then does what the watch was set
+    to do, and what it says joins the outcome the event records, in its English and as
     the outcome's `did`.
     """
 
@@ -486,9 +540,7 @@ def end(
         return None
     did = None if act is None else act()
     if did is not None:
-        outcome = composed.outcome(
-            outcome.key, f"{outcome.text}; {did.text}", **{**outcome.values, "did": did.message()}
-        )
+        outcome = composed.acted(outcome, did)
         conn.execute(
             "UPDATE work_item_watches SET outcome = ?, outcome_values = ? WHERE watch_id = ?",
             (outcome.text, model.dumps(dict(outcome.values)), str(watch["watch_id"])),
@@ -558,6 +610,9 @@ def record(conn: sqlite3.Connection, watch: sqlite3.Row) -> dict:
         "expires_at": str(watch["expires_at"]),
         "state": str(watch["state"]),
     }
+    checks = condition_state.record(checked(watch))
+    if watch["state"] == "waiting" and checks is not None:
+        shown["checked"] = checks
     if watch["state"] != "waiting":
         shown["ended_at"] = watch["ended_at"]
         shown["outcome"] = watch["outcome"]

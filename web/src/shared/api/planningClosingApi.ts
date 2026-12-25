@@ -40,6 +40,14 @@ export async function deferWorkItem(input: {
   await writeAcknowledged('/api/planning/work-item/defer', { ...input })
 }
 
+/**
+ * Put work off again until what it already waits for, `until`, which takes the condition beside
+ * it away; its reason and what is done once it comes back stay.
+ */
+export async function dropWaitCondition(id: string, until: string): Promise<void> {
+  await writeAcknowledged('/api/planning/work-item/apply', { id, defer: { until } })
+}
+
 /** What a person's closing write leaves as the item's report: what was done, and why. */
 export interface ClosingSummary {
   done: string

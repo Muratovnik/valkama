@@ -306,7 +306,7 @@ says, and only with news for the work there.
 a yes or no — ask it with `addressees`, as [the tool reference](references/tools.md#asking-another-session)
 says. To talk a question over with another session and settle it together, follow [the discussion protocol](references/discussion.md).
 
-**Waiting for something.** To be woken once when an item reaches a state, a question is answered, a day comes or a process signals, set a `watch`: see [watches](references/watches.md). It wakes only a session whose client is open; the outcome stays on the item for whoever takes it next.
+**Waiting for something.** To be woken once when an item reaches a state, a question is answered, a day comes, a process signals, or something outside ends (checks of a commit, a pull request, a release, a package version, a page), set a `watch`: see [watches](references/watches.md). It wakes only a session whose client is open; the outcome stays on the item for whoever takes it next. When the wait may outlast a day or your session, `defer` the item with that condition in `when` and the latest day in `until`: it comes back to work by itself. A blocked item does not.
 
 **Links.** The batch's `links` take `kind`:
 

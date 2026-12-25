@@ -247,7 +247,7 @@ class PutOffTests(Watches):
         self.put_off("2026-12-02")
         self.assertEqual(deferral.Accepted(basis, at), self.held().accepted)
 
-    def test_what_the_row_holds_outlives_another_day_and_a_failed_launch(self) -> None:
+    def test_what_the_row_holds_outlives_another_reason_and_a_failed_launch(self) -> None:
         self.put_off("2026-12-01")
         identity = self.identity(self.beta)
         then = deferral.Then("ready", None)
@@ -262,17 +262,24 @@ class PutOffTests(Watches):
             return self.held().when, self.held().then
 
         self.assertEqual((self.WHEN, then), carried())
-        self.put_off("2026-12-02")
+        self.person(
+            "/api/planning/work-item/apply", id=self.beta, defer={"reason": "another reason"}
+        )
         self.assertEqual((self.WHEN, then), carried())
-        service.defer_again(self.conn, identity, "2026-12-03")
-        self.conn.commit()
-        # Put off again by the owner's answer `later`, it asks them again.
-        self.assertEqual((self.WHEN, deferral.Then("ask", None)), carried())
-        self.assertEqual("2026-12-03T00:00:00Z", self.held().until_at)
         kept = self.held()
         deferral.clear(self.conn, identity)
         deferral.restore(self.conn, identity, kept)
         self.assertEqual(kept, self.held())
+        # A new `until` is a new wait: the condition beside the old one goes with it.
+        self.put_off("2026-12-02")
+        self.assertEqual((None, then), carried())
+        deferral.clear(self.conn, identity)
+        deferral.restore(self.conn, identity, kept)
+        service.defer_again(self.conn, identity, "2026-12-03")
+        self.conn.commit()
+        # Put off again by the owner's answer `later`, it asks them again.
+        self.assertEqual((None, deferral.Then("ask", None)), carried())
+        self.assertEqual("2026-12-03T00:00:00Z", self.held().until_at)
 
 
 if __name__ == "__main__":

@@ -25,6 +25,7 @@ from unittest import mock
 
 from server import mcp_surface, store
 from server.planning import service, tools
+from tests.outside_fixtures import PAGE, outside
 
 Arguments = dict[str, object]
 #: A call that puts `value` at one field: the tool's arguments, and the `_meta` it
@@ -47,6 +48,10 @@ NO_LENGTH_OF_THEIR_OWN = {
     ("apply_work_item_changes", "questions[].fields[].under.option"): "names an option's id",
     ("apply_work_item_changes", "commits[].repository"): "names a registered project",
     ("apply_work_item_changes", "commits[].hash"): "held to the shape of a hash",
+    ("apply_work_item_changes", "watch.repo"): "held to the shape of owner/name",
+    ("apply_work_item_changes", "watch.commit"): "held to the shape of a hash",
+    ("apply_work_item_changes", "defer.when.repo"): "held to the shape of owner/name",
+    ("apply_work_item_changes", "defer.when.commit"): "held to the shape of a hash",
     # The two reasons below are recorded in an event detail of a fixed size, and the
     # room left for them depends on the state or the items the detail also names.
     ("apply_work_item_changes", "transition.reason"): "its room depends on the state's key",
@@ -148,6 +153,8 @@ class SchemaLimitTests(unittest.TestCase):
         )
         patch.start()
         self.addCleanup(patch.stop)
+        # A condition at its limit is asked of the world: here nobody answers.
+        outside(self)
         self.conn = store.connect()
         self.addCleanup(self.conn.close)
         service.create_planning_space(self.conn, name="Limits", key="LIM")
@@ -449,6 +456,26 @@ class SchemaLimitTests(unittest.TestCase):
             "start.words": lambda v: {"id": self.goal, "start": {"when": "now", "words": v}},
             "author": lambda v: batch(comment={"body": "A note."}, author=v),
         }
+        outside_kinds: dict[str, Arguments] = {
+            "release": {"on": "github", "repo": "octo/hello"},
+            "name": {"on": "package", "registry": "npm", "at_least": "1.0.0"},
+            "newer_than": {"on": "package", "registry": "npm", "name": "made-up"},
+            "url": {"on": "http"},
+            "field": {"on": "http", "url": PAGE, "equals": "x"},
+            "contains": {"on": "http", "url": PAGE},
+        }
+        for limited, rest in outside_kinds.items():
+            on_the_batch[f"watch.{limited}"] = lambda v, n=limited, r=rest: batch(watch={**r, n: v})
+            on_the_batch[f"defer.when.{limited}"] = lambda v, n=limited, r=rest: batch(
+                defer={"until": "2099-01-01", "reason": "Later.", "when": {**r, n: v}}
+            )
+        on_the_batch["defer.when.signal"] = lambda v: batch(
+            defer={
+                "until": "2099-01-01",
+                "reason": "Later.",
+                "when": {"on": "signal", "signal": v},
+            }
+        )
         for where, place in (
             ("comment", lambda c: {"comment": c}),
             ("comments[]", lambda c: {"comments": [c]}),

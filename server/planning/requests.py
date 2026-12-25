@@ -38,6 +38,7 @@ from . import (
     calls,
     closing,
     composed,
+    conditions,
     consent,
     decisions,
     deferral,
@@ -2134,12 +2135,17 @@ def _put_off(
     item = read_model.item_by_id(conn, action.work_item_id)
     reference = read_model.reference(conn, item)
     if given == request_model.RETURN_LATER:
+        named = answers.get(request_model.RETURN_UNTIL)
         service.defer_work_item(
             conn,
             reference,
-            until=answers.get(request_model.RETURN_UNTIL) or action.params["until"],
+            until=named or action.params["until"],
             reason=action.params["reason"],
             then=action.params.get("then"),
+            # It stands with the agent's until: an until of the owner's own replaces both.
+            when=None
+            if named not in (None, action.params["until"])
+            else conditions.Stated.of(action.params.get("when")),
             author=author,
         )
         return

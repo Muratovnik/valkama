@@ -268,7 +268,10 @@ class PutOffTests(Outcomes):
     def test_each_outcome_a_watch_expires_with_is_named_as_not_come(self) -> None:
         come = {key for key, values in composed.OUTCOMES.items() if "did" in values}
         put_off = {key for key in composed.OUTCOMES if key.startswith("put_off_")}
-        self.assertEqual(composed.NOT_COME, set(composed.OUTCOMES) - come - put_off - {"cancelled"})
+        self.assertEqual(
+            composed.NOT_COME,
+            set(composed.OUTCOMES) - come - put_off - {"cancelled", "item_closed"},
+        )
 
     def test_a_return_an_earlier_build_made_reads_the_same(self) -> None:
         reference = self.back("earlier")

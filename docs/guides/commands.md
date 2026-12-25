@@ -62,8 +62,8 @@ python valkama.py <command> [options]
 
 `watch-runner` is the one process that runs scripts for the conditions agents wait on, with
 your rights. In this version no condition takes a script, so it has none to run, and nothing
-needs it. An agent that waits for something outside Valkama has its own process send
-`valkama signal` ([Scripts of watches](../connection-contract.md#scripts-of-watches)).
+needs it. Valkama reads GitHub, npm, PyPI and public pages itself; an agent that waits for anything else
+has its own process send `valkama signal` ([Scripts of watches](../connection-contract.md#scripts-of-watches)).
 
 If you turned it on for an earlier build, you can turn it off:
 

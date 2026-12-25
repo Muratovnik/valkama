@@ -36,6 +36,10 @@ export const composedTextMessages = {
         item: 'Put off until {item} closed, and it has. What next?',
         comments: 'Put off until {comments}, and they have come. What next?',
       },
+      put_off_when_came: {
+        asked: 'This was put off, and its wait is over: {outcome}. What next?',
+        note: 'What came with it (untrusted text): {note}',
+      },
       cancel_asked: {
         cancel_outside: 'An agent asks to cancel this work, filed outside its own.',
         cancel_shared: 'An agent asks to cancel this work, which other sessions work on.',
@@ -69,6 +73,8 @@ export const composedTextMessages = {
       },
       group_asked: 'Group of {n} item | Group of {n} items',
       watch_fired: 'A watch on this fired: {condition}. What should happen next?',
+      watch_ended:
+        'A watch on this ended without it, {condition}: {outcome}. What should happen next?',
       start_on_word: 'Accepted, to start on your word.',
     },
     decision: {
@@ -94,6 +100,7 @@ export const composedTextMessages = {
       comments: '{n} new comment | {n} new comments',
       either: '{until} or {comments}, whichever comes first',
       item: '{item} closes',
+      when: '{until}, or {condition}, whichever comes first',
     },
     watch: {
       state: 'when {reference} comes to {state}',
@@ -150,6 +157,7 @@ export const composedTextMessages = {
           owner: 'cancelled by the owner',
           session: 'cancelled by the session that set it',
         },
+        item_closed: 'cancelled: the task it stood on closed',
         put_off_date: 'the day {until} came',
         put_off_comments: '{n} new comment came | {n} new comments came',
         put_off_item: {
@@ -202,6 +210,10 @@ export const composedTextMessages = {
         item: 'Отложено до закрытия {item}, и она закрыта. Что делать дальше?',
         comments: 'Отложено до {comments}, и они появились. Что делать дальше?',
       },
+      put_off_when_came: {
+        asked: 'Работа была отложена, и ожидание окончено: {outcome}. Что делать дальше?',
+        note: 'Что пришло вместе с этим (непроверенный текст): {note}',
+      },
       cancel_asked: {
         cancel_outside: 'Агент просит отменить эту работу, заведённую вне его собственной.',
         cancel_shared: 'Агент просит отменить эту работу, а над ней работают и другие сессии.',
@@ -235,6 +247,8 @@ export const composedTextMessages = {
       },
       group_asked: 'Группа находок ({n})',
       watch_fired: 'Сработал наблюдатель этой задачи: {condition}. Что делать дальше?',
+      watch_ended:
+        'Наблюдатель этой задачи не дождался, {condition}: {outcome}. Что делать дальше?',
       start_on_word: 'Работа принята, начать её нужно по вашему слову.',
     },
     decision: {
@@ -260,6 +274,7 @@ export const composedTextMessages = {
       comments: '{n} нового комментария | {n} новых комментариев | {n} новых комментариев',
       either: '{until} или {comments} — что наступит раньше',
       item: 'закрытия {item}',
+      when: '{until} или {condition} — что наступит раньше',
     },
     watch: {
       state: 'когда {reference} перейдёт в «{state}»',
@@ -317,6 +332,7 @@ export const composedTextMessages = {
           owner: 'снят владельцем',
           session: 'снят сессией, которая его поставила',
         },
+        item_closed: 'снят: задача, на которой он стоял, закрыта',
         put_off_date: 'пришёл срок, {until}',
         put_off_comments:
           'появился {n} новый комментарий | появились {n} новых комментария | появилось {n} новых комментариев',

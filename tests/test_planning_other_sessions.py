@@ -459,7 +459,7 @@ class WatchTests(Watches):
         self.assertIn("cl-9 and 2 more)", answer.outcome.text)
 
     def test_only_a_watch_takes_it_and_it_takes_no_field(self) -> None:
-        with self.assertRaisesRegex(Exception, "defer.on"):
+        with self.assertRaisesRegex(Exception, "when.on"):
             conditions.named(conditions.DEFER, {"on": "sessions"}, own=frozenset())
         _status, code, message = self.refused(lambda: self.watch(on="sessions", item=self.beta))
         self.assertEqual("invalid_request", code)

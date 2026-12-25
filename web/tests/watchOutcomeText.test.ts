@@ -6,13 +6,15 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { outcomeActSchema, watchOutcomeSchema } from '@/shared/api/composedTextModel.ts'
+import { outcomeActSchema } from '@/shared/api/composedMessage.ts'
+import { watchOutcomeSchema } from '@/shared/api/composedTextModel.ts'
 import type { WatchOutcome } from '@/shared/api/composedTextModel.ts'
 import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
 import { watchOutcomeText } from '@/shared/lib/watchOutcomeText.ts'
 
 import { sayIn, state } from './support/composedQuestions.ts'
 import type { Locale } from './support/composedQuestions.ts'
+import { ENDINGS } from './support/outsideConditions.ts'
 import { readServerFixture } from './support/serverFixtures.ts'
 
 /** A moment marked, so a test sees that the reader's words for it said it. */
@@ -105,6 +107,16 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     { key: 'ran_out', values: {} },
     'the time ran out; the condition did not come',
     'срок вышел, а условие не наступило',
+  ],
+  [
+    { key: 'ran_out', values: { did: { key: 'asked', values: {} } } },
+    'the time ran out; the condition did not come; the owner was asked',
+    'срок вышел, а условие не наступило; владельцу задан вопрос',
+  ],
+  [
+    { key: 'item_closed', values: {} },
+    'cancelled: the task it stood on closed',
+    'снят: задача, на которой он стоял, закрыта',
   ],
   [
     { key: 'deleted', values: {} },
@@ -207,7 +219,7 @@ describe('a watch’s outcome', () => {
   })
 
   it('has an example of every key of an outcome and of what an action did', () => {
-    expect(new Set(OUTCOMES.map(([message]) => message.key))).toEqual(
+    expect(new Set([...OUTCOMES, ...ENDINGS].map(([message]) => message.key))).toEqual(
       new Set(Object.keys(shapeOf(watchOutcomeSchema))),
     )
     const did = OUTCOMES.flatMap(([message]) =>
@@ -221,7 +233,11 @@ describe('a watch’s outcome', () => {
       'outcomes' | 'outcome_acts',
       Record<string, string[]>
     >
-    expect(shapeOf(watchOutcomeSchema)).toEqual(sorted(defined.outcomes))
+    // A wait that ended without its condition says what its action did only when it did something.
+    const ended = shapeOf(watchOutcomeSchema)
+    for (const [key, names] of Object.entries(defined.outcomes))
+      if (!names.includes('did')) ended[key] = ended[key].filter((name) => name !== 'did')
+    expect(ended).toEqual(sorted(defined.outcomes))
     expect(shapeOf(outcomeActSchema)).toEqual(sorted(defined.outcome_acts))
   })
 

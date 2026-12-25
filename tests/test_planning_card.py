@@ -473,6 +473,7 @@ class DeferralFieldTests(CardCase):
                 "until_comments": None,
                 "reached_at": None,
                 "then": "work",
+                "when": None,
                 "comes_back": "triage",
             },
             card["deferred"],

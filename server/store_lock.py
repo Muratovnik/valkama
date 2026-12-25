@@ -141,10 +141,12 @@ def _lease(path: str, role: str) -> Iterator[BinaryIO | None]:
 
 @contextmanager
 def listener_lease(
-    path: str, *, role: Literal["runner", "quota-poll", "watch-runner"] = "runner"
+    path: str,
+    *,
+    role: Literal["runner", "quota-poll", "watch-runner", "condition-checks"] = "runner",
 ) -> Iterator[bool]:
-    """A listener, or the watch runner, supervises a resource only while it owns that store's
-    lease."""
+    """A listener, the watch runner, or the process that reads the conditions of the world
+    outside supervises a resource only while it owns that store's lease."""
 
     with _lease(path, role) as handle:
         yield handle is not None

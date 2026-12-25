@@ -30,7 +30,7 @@ import {
   updateWorkItemFacts,
 } from '@/shared/api/planningApi.ts'
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
-import { startWorkItem } from '@/shared/api/planningClosingApi.ts'
+import { dropWaitCondition, startWorkItem } from '@/shared/api/planningClosingApi.ts'
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import { cancelWatch as cancelWaitingWatch } from '@/shared/api/watchApi.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
@@ -57,10 +57,15 @@ export interface StateMove extends TransitionFields {
 
 /**
  * What the card's head changes in place: the state, by its key, the priority, the labels, or when
- * the work under an accepted goal starts, at once or on the person's word.
+ * the work under an accepted goal starts, at once or on the person's word, or that put-off work
+ * waits until its day alone, without the condition beside it.
  */
 export type FactChange =
-  TransitionChange | { priority: string } | { labels: string[] } | { start: 'now' | 'word' }
+  | TransitionChange
+  | { priority: string }
+  | { labels: string[] }
+  | { start: 'now' | 'word' }
+  | { waitUntil: string }
 
 /** A refused write as the card shows it: what was refused, why, and any override on offer. */
 export interface RefusalNotice {
@@ -249,7 +254,10 @@ export function useInspectorWrites(options: {
     })
   }
 
-  type FieldEdit = Exclude<FactChange, { state: string } | { start: string }>
+  type FieldEdit = Exclude<
+    FactChange,
+    { state: string } | { start: string } | { waitUntil: string }
+  >
   const receipt = ref<{ before: FieldEdit; id: string; revision: number } | null>(null)
   let place = 0
   watch(
@@ -278,6 +286,12 @@ export function useInspectorWrites(options: {
     if ('start' in change) {
       void write(() => startWorkItem(item.reference, change.start), {
         title: t('workItem.closeActions.onWord.refused'),
+      })
+      return
+    }
+    if ('waitUntil' in change) {
+      void write(() => dropWaitCondition(item.reference, change.waitUntil), {
+        title: t('outside.refused'),
       })
       return
     }

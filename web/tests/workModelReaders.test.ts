@@ -186,6 +186,7 @@ describe('a record of the work model', () => {
       reached_at: null,
       then: null,
       comes_back: 'triage',
+      when: null,
     }
     const back = {
       event_id: 7,
