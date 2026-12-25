@@ -26,8 +26,8 @@ const props = defineProps<{
   total: number
   /** How many wait, where the one on show does not. */
   left?: number | null
-  /** It has a line of its own: the words begin it and the steps end it. */
-  stretched?: boolean
+  /** It shares a narrow line: the place is said by its numbers alone, its name says all of it. */
+  short?: boolean
 }>()
 const emit = defineEmits<{ answer: []; go: [place: number] }>()
 const { t } = useI18n()
@@ -37,6 +37,12 @@ const place = computed(() =>
     ? t('requests.count', { count: props.left })
     : t('requests.hub.place', { n: props.at + 1, m: props.total }),
 )
+const drawn = computed(() =>
+  props.short && typeof props.left !== 'number'
+    ? t('requests.hub.placeShort', { n: props.at + 1, m: props.total })
+    : place.value,
+)
+const named = computed(() => (drawn.value === place.value ? undefined : place.value))
 
 function go(to: number) {
   const next = Math.min(Math.max(to, 0), props.total - 1)
@@ -59,13 +65,13 @@ function walk(event: KeyboardEvent) {
   <div
     class="request-navigator reach-compact-row"
     role="group"
-    :class="{ stretched }"
     :aria-label="t('requests.hub.nav')"
   >
     <VButton
       v-tooltip.detail="t('requests.hub.toAnswer')"
       class="request-navigator-place"
       variant="text"
+      :aria-label="named"
       flush
       reach
       @click="emit('answer')"
@@ -74,7 +80,7 @@ function walk(event: KeyboardEvent) {
       <span
         class="request-navigator-now"
         aria-live="polite"
-        >{{ place }}</span
+        >{{ drawn }}</span
       >
     </VButton>
     <VButton
@@ -110,10 +116,6 @@ function walk(event: KeyboardEvent) {
 
 .request-navigator-now {
   font-variant-numeric: tabular-nums;
-}
-
-.request-navigator.stretched > .request-navigator-place {
-  margin-inline-end: auto;
 }
 </style>
 

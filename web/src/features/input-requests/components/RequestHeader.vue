@@ -66,8 +66,12 @@ const { height } = useElementSize(head, undefined, { box: 'border-box' })
 const { height: referenceHeight } = useElementSize(useTemplateRef('referenceLine'), undefined, {
   box: 'border-box',
 })
-/** The most of its panel a head keeps while the block scrolls under it. */
-const HEAD_SHARE = 0.4
+/**
+ * The most of its panel a head keeps while the block scrolls under it: two lines of title on a
+ * phone's height and three on a desktop's. At two fifths a title of three lines stayed on a phone,
+ * under three lines of the shell and the section, and left the question 500 of its 844px.
+ */
+const HEAD_SHARE = 1 / 6
 const panel = shallowRef<HTMLElement | null>(null)
 onMounted(() => (panel.value = scrollBox(head.value) as HTMLElement | null))
 const { height: panelHeight } = useElementSize(panel)
