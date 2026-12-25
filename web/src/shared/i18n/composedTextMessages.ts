@@ -40,6 +40,8 @@ export const composedTextMessages = {
         asked: 'This was put off, and its wait is over: {outcome}. What next?',
         note: 'What came with it (untrusted text): {note}',
       },
+      put_off_taken_up:
+        'This was put off, and an agent wants to take it up now, before its wait is over. What next?',
       cancel_asked: {
         cancel_outside: 'An agent asks to cancel this work, filed outside its own.',
         cancel_shared: 'An agent asks to cancel this work, which other sessions work on.',
@@ -132,6 +134,13 @@ export const composedTextMessages = {
         sessions: {
           finished: '{n} other session finished | {n} other sessions finished',
           waiting: '{n} waits for your answer | {n} wait for your answer',
+          expecting: '{n} more ended its turn and waits | {n} more ended their turns and wait',
+          on: {
+            owner: 'your answer on {reference}',
+            session: 'another session’s answer on {reference}',
+            reply: 'a reply on {reference}',
+          },
+          andMore: '{names} and {more} more',
           named: '{said} ({names})',
           namedMore: '{said} ({names} and {more} more)',
           cloud: 'agents in a cloud are not seen',
@@ -227,6 +236,8 @@ export const composedTextMessages = {
         asked: 'Работа была отложена, и ожидание окончено: {outcome}. Что делать дальше?',
         note: 'Что пришло вместе с этим (непроверенный текст): {note}',
       },
+      put_off_taken_up:
+        'Работа отложена, а агент хочет взяться за неё сейчас, не дожидаясь срока. Что делать дальше?',
       cancel_asked: {
         cancel_outside: 'Агент просит отменить эту работу, заведённую вне его собственной.',
         cancel_shared: 'Агент просит отменить эту работу, а над ней работают и другие сессии.',
@@ -320,6 +331,14 @@ export const composedTextMessages = {
           finished:
             'закончила {n} другая сессия | закончили {n} другие сессии | закончили {n} других сессий',
           waiting: '{n} ждёт вашего ответа | {n} ждут вашего ответа | {n} ждут вашего ответа',
+          expecting:
+            'ещё {n} закончила ход и ждёт | ещё {n} закончили ход и ждут | ещё {n} закончили ход и ждут',
+          on: {
+            owner: 'ваш ответ в {reference}',
+            session: 'ответ другой сессии в {reference}',
+            reply: 'ответ на комментарий в {reference}',
+          },
+          andMore: '{names} и ещё {more}',
           named: '{said} ({names})',
           namedMore: '{said} ({names} и ещё {more})',
           cloud: 'агентов в облаке не видно',

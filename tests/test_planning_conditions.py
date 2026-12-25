@@ -50,6 +50,7 @@ class Trial:
             self.parse,
             self.read,
             self.said,
+            lambda _conn, _wait, _now: conditions.SOON,
             **more,  # type: ignore[arg-type]
         )
 

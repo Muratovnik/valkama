@@ -19,7 +19,7 @@
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000151",
+        "work_item_id": "00000000-0000-4000-8000-000000000152",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-83",
         "number": 83,
@@ -127,7 +127,7 @@
           },
           {
             "action": "request_created",
-            "detail": "00000000-0000-4000-8000-000000000152",
+            "detail": "00000000-0000-4000-8000-000000000153",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -163,7 +163,7 @@
           },
           {
             "action": "request_answered",
-            "detail": "00000000-0000-4000-8000-000000000152",
+            "detail": "00000000-0000-4000-8000-000000000153",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -175,7 +175,7 @@
           },
           {
             "action": "transitioned",
-            "detail": "ready: the owner answered the question 00000000-0000-4000-8000-000000000152",
+            "detail": "ready: the owner answered the question 00000000-0000-4000-8000-000000000153",
             "author": "valkama",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -195,11 +195,11 @@
             "source": "question",
             "state": "fired",
             "at": "2026-01-02T03:04:05Z",
-            "outcome": "the owner answered the question 00000000-0000-4000-8000-000000000152",
+            "outcome": "the owner answered the question 00000000-0000-4000-8000-000000000153",
             "outcome_message": {
               "key": "owner_answered",
               "values": {
-                "question": "00000000-0000-4000-8000-000000000152",
+                "question": "00000000-0000-4000-8000-000000000153",
                 "status": "answered"
               }
             }

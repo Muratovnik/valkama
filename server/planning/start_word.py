@@ -18,6 +18,10 @@ any depth.
   neither claims work there nor moves it into an active state (`refusal`). Work a session
   holds already stays with it, and a person's own claim, launch or move goes through and
   leaves the hold.
+- **Work stays under it.** An agent moves nothing out from under the hold, to another goal or
+  to the top level (`leaving_refusal`), where it could be taken without the word. Tidying goes
+  on: work there is cancelled, split and merged with its duplicates, and a merge into work
+  outside is refused only where nobody accepted that (`merged_away`).
 - **Listing it** (`waiting`): the read of the owner's questions carries the holds beside
   them, each with the open tasks under it, so the owner starts work from one place.
 - **Lifting it**: the owner answers its question, or an agent sends the step `start` with
@@ -27,7 +31,7 @@ any depth.
   such a goal up again finds it held as before (`resume`): no word came meanwhile. So does
   one Valkama brings back as its condition comes.
 - **Before that** the goal has not started, though nothing stands open on it (`_unstarted`):
-  put off or moved out to triage, it is held to what it was held to. An agent starts no work
+  put off, moved out to triage or closed, it is held to what it was held to. An agent starts no work
   under it by its number (`refusal`), and it is not converted into a task
   (`converting_refusal`). A merge moves the hold, open or ended so, to a survivor that can
   hold, and is refused into any other (`merge_refusal`, `follow`).
@@ -182,18 +186,18 @@ def refusal(conn: sqlite3.Connection, row: sqlite3.Row, reference: str, author: 
     """What stops an agent from starting the item `row`; empty when nothing does.
 
     A hold on any goal or stage over it does, the nearest named, and so does one of them put
-    off or moved out before the owner said to start it. Work the caller holds already, by its
+    off, moved out or closed before the owner said to start it. Work the caller holds already, by its
     claim or a step's, goes on, and a person is not held to it.
     """
 
     if row["parent_id"] is None or not calls.from_agent():
         return ""
-    parent = str(row["parent_id"])
-    held = waited_on(conn, [parent]).get(parent)
-    left = None if held is not None else _left_unstarted(conn, parent)
-    if (held is None and left is None) or _mine(conn, row, author):
+    over = _not_started(conn, str(row["parent_id"]))
+    if not over or _mine(conn, row, author):
         return ""
+    held = next((one.reference for one in over if one.held), None)
     if held is None:
+        left = over[0].reference
         return (
             f"{left} left accepted work before the owner said to start it: do not start"
             f" {reference}. Ask the owner; once they say to start, accept {left} again and lift"
@@ -207,18 +211,75 @@ def refusal(conn: sqlite3.Connection, row: sqlite3.Row, reference: str, author: 
     )
 
 
-def _left_unstarted(conn: sqlite3.Connection, work_item_id: str) -> str | None:
-    """The nearest of an item and those over it that is not accepted now and has not started
-    since the owner was to say when (`_unstarted`), by reference; None when none is."""
+@dataclass(frozen=True)
+class _NotStarted:
+    """A goal or stage that waits for the owner's word: by an open hold (`held`), or because it
+    left accepted work before the word came."""
 
-    chain = {
-        str(row[0]): row for row in conn.execute(_CHAINS, (json.dumps([work_item_id]),)).fetchall()
-    }
-    for one in (work_item_id, *lineage.ancestors(work_item_id, lambda item: chain[item][1])):
-        _id, _parent, key, number, category = chain[one]
-        if category in model.UNACCEPTED_CATEGORIES and _unstarted(conn, one) is not None:
-            return model.human_id(str(key), int(number))
-    return None
+    work_item_id: str
+    reference: str
+    held: bool
+
+
+def _not_started(conn: sqlite3.Connection, work_item_id: str) -> list[_NotStarted]:
+    """An item and those over it that wait for the owner's word, the nearest first: held now,
+    or not accepted and open now and not started since the owner was to say when
+    (`_unstarted`)."""
+
+    chain = _chain(conn, work_item_id)
+    standing = holds(conn, items=chain)
+    found = []
+    for one, (_id, _parent, key, number, category) in chain.items():
+        held = one in standing
+        if held or (category != model.SERVICE_CATEGORY and _unstarted(conn, one) is not None):
+            found.append(_NotStarted(one, model.human_id(str(key), int(number)), held))
+    return found
+
+
+def _chain(conn: sqlite3.Connection, work_item_id: str) -> dict[str, sqlite3.Row]:
+    """An item and each one over it up to its root, in that order, by id (`_CHAINS`)."""
+
+    found = {str(row[0]): row for row in conn.execute(_CHAINS, (json.dumps([work_item_id]),))}
+    over = lineage.ancestors(work_item_id, lambda item: found[item][1])
+    return {one: found[one] for one in (work_item_id, *over)}
+
+
+def _leaving(conn: sqlite3.Connection, row: sqlite3.Row, to: str | None) -> str | None:
+    """The nearest goal or stage over the item `row` that waits for the owner's word and would
+    no longer stand over it under `to`, None being the top level; None when none would."""
+
+    if row["parent_id"] is None:
+        return None
+    waits = _not_started(conn, str(row["parent_id"]))
+    kept = _chain(conn, to) if waits and to is not None else {}
+    return next((one.reference for one in waits if one.work_item_id not in kept), None)
+
+
+def leaving_refusal(
+    conn: sqlite3.Connection, row: sqlite3.Row, reference: str, to: str | None
+) -> str:
+    """What stops an agent from moving the item `row` under `to`, or to the top level: a goal or
+    stage it would leave waits for the owner's word, and elsewhere the work could be taken
+    without it. Held work is no exception: it goes on where it stands."""
+
+    left = _leaving(conn, row, to) if calls.from_agent() else None
+    if left is None:
+        return ""
+    return (
+        f"{left} waits for the owner's word to start, and {reference} stays under it until then:"
+        " elsewhere it could be started without that word. Ask the owner; a duplicate you merge"
+        " and work not to be done you cancel where it stands"
+    )
+
+
+def merged_away(conn: sqlite3.Connection, row: sqlite3.Row, survivor: sqlite3.Row) -> str:
+    """The goal or stage whose word the task `row` waits for and the task `survivor`, which an
+    agent merges it into, does not; empty when there is none."""
+
+    if row["kind"] == model.CONTAINER_KIND or not calls.from_agent():
+        return ""
+    to = None if survivor["parent_id"] is None else str(survivor["parent_id"])
+    return _leaving(conn, row, to) or ""
 
 
 def converting_refusal(conn: sqlite3.Connection, work_item_id: str, reference: str) -> str:
@@ -394,7 +455,9 @@ __all__ = [
     "follow",
     "follow_answer",
     "holds",
+    "leaving_refusal",
     "merge_refusal",
+    "merged_away",
     "on",
     "put",
     "refusal",

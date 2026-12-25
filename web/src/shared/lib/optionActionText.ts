@@ -6,8 +6,9 @@
  * said as everywhere (`untilText`).
  */
 import type { OptionActionLine, OptionActionResult } from '@/shared/api/optionActionModel.ts'
-import { untilText, watchConditionText } from '@/shared/lib/composedText.ts'
+import { untilText } from '@/shared/lib/composedText.ts'
 import type { MomentWords, Say, StateWords } from '@/shared/lib/composedText.ts'
+import { watchConditionText } from '@/shared/lib/watchConditionText.ts'
 
 const A = 'composed.action'
 

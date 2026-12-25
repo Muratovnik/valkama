@@ -10,6 +10,11 @@ that the registry may name it without a cycle of imports.
 - **An answer** (`Answer`) is one of four. `UNREAD` says nothing of whether the condition
   came, so no carrier may act on it alone; how long a carrier puts up with it is
   `condition_state`'s to say.
+- **How a condition may come** (`Kind.comes`) is said by every kind, with no default, since
+  a session that ended its turn on a watch may still be at work (`session_waits`): `SOON`,
+  from outside or with time, whatever the sessions here do; `BY_OTHERS`, only by the other
+  sessions or a person; `FAR`, from outside at a time nobody here can tell, or later than
+  `NEAR`.
 """
 
 from __future__ import annotations
@@ -31,6 +36,10 @@ TAG = "[watch]"
 WATCH, DEFER = "watch", "defer"
 #: The longest text a condition takes for a name: an item, a state, a question, a moment.
 TEXT_LIMIT = 64
+
+#: How a condition may come (see the module), and how near a known moment is to be soon.
+SOON, BY_OTHERS, FAR = "soon", "by_others", "far"
+NEAR = timedelta(hours=6)
 
 Params = Mapping[str, object]
 
@@ -164,6 +173,8 @@ class Kind:
     parse: Callable[[Asked, Mapping[str, object]], dict[str, object]]
     read: Callable[[sqlite3.Connection, Wait, datetime], Answer]
     said: Callable[[sqlite3.Connection, Params], composed.Text]
+    #: `SOON`, `BY_OTHERS` or `FAR`, as the condition stands at this moment.
+    comes: Callable[[sqlite3.Connection, Wait, datetime], str]
     carriers: frozenset[str] = frozenset({WATCH})
     #: The events that may bring it; empty for one no write of Valkama's brings.
     brought_by: tuple[Brought, ...] = ()
@@ -175,6 +186,12 @@ class Kind:
     instead: str = ""
 
 
+def nearness(at: datetime, now: datetime) -> str:
+    """Whether a condition that comes at a known moment comes soon."""
+
+    return SOON if at <= now + NEAR else FAR
+
+
 #: The least and the most minutes between two reads of the world outside.
 LEAST_MINUTES, MOST_MINUTES = 5, 1440
 
@@ -184,10 +201,12 @@ def outside(
     takes: frozenset[str],
     read: Outside,
     said: Callable[[Params], composed.Text],
+    comes: Callable[[Params], str],
     usage: tuple[Usage, ...],
 ) -> Kind:
     """A kind of the world outside, which both carriers take. Its parameters keep the
-    interval, `every`, which a call names in `every_minutes` (`minutes`)."""
+    interval, `every`, which a call names in `every_minutes` (`minutes`). `comes` says of
+    them whether what it waits for is `SOON` or `FAR`."""
 
     return Kind(
         name,
@@ -195,6 +214,7 @@ def outside(
         lambda _asked, entry: read.parse(entry),
         lambda _conn, _wait, _now: WAITS,
         lambda _conn, params: said(params),
+        lambda _conn, wait, _now: comes(wait.params),
         carriers=frozenset({WATCH, DEFER}),
         every=lambda params: int(str(params["every"])),
         outside=read,

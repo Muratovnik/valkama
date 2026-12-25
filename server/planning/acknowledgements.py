@@ -75,9 +75,10 @@ def _moved(item: dict) -> dict:
     `left_with_summary` when the task had a closing summary already; `previous_claim`
     whose claim of another session this one follows and the commits it left off the main
     branch; `left_outcomes` what the item's watches brought since it was last taken and
-    `left_waits` those it still waits for; `requeued` a release putting work under way back in the queue; `released` the holder
-    whose claim a move into a terminal state ended; `warnings` what the move's
-    guards had to say, or why an item that should have moved did not;
+    `left_waits` those it still waits for; `ask_owner_first` that the task was put off until
+    the owner says to do it; `requeued` a release putting work under way back in the queue;
+    `released` the holder whose claim a move into a terminal state ended; `warnings` what the
+    move's guards had to say, or why an item that should have moved did not;
     `awaiting_confirmation` the goals and stages the write left with nothing open
     under them, which now wait for their confirmation; `moved_out` the goal or stage
     a move out took the item out of, with the reason; `converted` what a conversion
@@ -95,6 +96,7 @@ def _moved(item: dict) -> dict:
             "previous_claim",
             "left_outcomes",
             "left_waits",
+            "ask_owner_first",
             "requeued",
             "released",
             "warnings",

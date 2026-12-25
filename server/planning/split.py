@@ -89,7 +89,8 @@ def move_out(
     takes its basis away. The goal or stage it left records `child_left` with the
     detail `MAIN-12: <reason>`. Refused, with nothing written, without a reason,
     without a parent, for a closed item, for an item whose workflow reaches no triage
-    state, and for an item another session holds unless `force`, which is recorded
+    state, for an agent under a goal or stage that waits for the owner's word to start
+    (`start_on_word`), and for an item another session holds unless `force`, which is recorded
     as `overridden`. The answer is the item, with `moved_out: {from, reason}` and
     what the move to triage says: `released`, `warnings`, `overridden`, and
     `awaiting_confirmation` for the goals and stages it left waiting.
@@ -124,6 +125,8 @@ def move_out(
         identity = str(row["work_item_id"])
         moved: dict = {}
         if not consent.asked_of_mover(conn, row):
+            unkept = start_word.leaving_refusal(conn, row, item, None)
+            guards.refuse([(start_word.TAG, unkept)] if unkept else [], False)
             moved = service.move_to_triage(
                 conn,
                 identity,

@@ -455,6 +455,36 @@ class GoalReturnTests(Returns):
                 self.assertEqual(stands, tuple(self.stands(item) for item in items))
                 self.assertEqual({basis}, {self.basis(item) for item in items})
 
+    def test_an_agent_that_opens_it_takes_the_rest_on_by_the_same_setting(self) -> None:
+        """Opened by hand before its condition comes, or moved out of triage under the goal, a
+        stage is no one's word on what lies under it either; an assignment is."""
+
+        for mode, sent, stands in (
+            ("agent", {}, "ready"),
+            ("human", {}, "triage"),
+            ("human", {"acceptance": "assignment"}, "ready"),
+        ):
+            for put_off in (True, False):
+                with self.subTest(task_in_goal=mode, sent=sent, put_off=put_off):
+                    self.setting("task_in_goal", mode)
+                    goal = self.made("A goal", "goal")
+                    stage = self.made("A stage", "stage", goal)
+                    if put_off:
+                        self.defer(stage)
+                        found = self.proposed(stage)
+                    else:
+                        stage = self.proposed(goal, "stage")
+                        found = self.proposed(stage)
+                    answer = self.agent(
+                        "apply_work_item_changes",
+                        AS_A,
+                        id=stage,
+                        transition={"state": "ready", **sent},
+                    )
+                    self.assertEqual(("open", stands), (self.stands(stage), self.stands(found)))
+                    said = str(answer.get("warnings", "")) + str(answer["applied"]["transition"])
+                    self.assertEqual(stands == "triage", "1 item stays in triage under" in said)
+
     def test_it_waits_for_the_owners_word_as_before(self) -> None:
         goal = self.made("A goal", "goal")
         task = self.made("Its task", parent=goal)

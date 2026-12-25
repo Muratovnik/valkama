@@ -26,7 +26,9 @@ from urllib import parse
 from .. import utc
 from . import composed, model, outside_reads, versions
 from .condition_kind import (
+    FAR,
     NOT_YET,
+    SOON,
     TAG,
     Answer,
     Outside,
@@ -344,6 +346,8 @@ KIND = outside(
     frozenset({"repo", *_EVERY, "awaits"}),
     Outside(_parse, lambda wait, reader: _LOOK[str(wait.params["what"])](wait, reader), _start),
     _said,
+    # A commit's checks end within hours; when somebody merges, answers or releases is unknown.
+    lambda params: SOON if params["what"] == "commit" else FAR,
     (
         Usage("`repo`, `commit`", "every check of the commit finished, passed or failed"),
         Usage(

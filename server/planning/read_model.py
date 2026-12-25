@@ -584,17 +584,14 @@ LAST_REPLY_LIMIT = 500
 _COMMENT_ROWS_SQL = (
     "SELECT m.*, c.identity_source AS call_source,"
     " {ended_wait} AS wait_ended,"
-    " CASE WHEN m.awaits_reply = 1 THEN EXISTS (SELECT 1 FROM work_item_comments r"
-    " LEFT JOIN execution_events rc ON rc.id = r.call_id WHERE r.id > m.id"
-    " AND CASE WHEN m.reply_to_request IS NULL THEN r.reply_to = COALESCE(m.reply_to, m.id)"
-    " ELSE r.reply_to_request = m.reply_to_request END"
-    " AND (rc.identity_source = 'browser' OR (rc.identity_state = 'confirmed'"
-    " AND rc.identity_source <> 'valkama' AND rc.session_id IS NOT NULL"
-    " AND rc.session_id IS NOT c.session_id))) END AS answered"
+    " CASE WHEN m.awaits_reply = 1 THEN {answered} END AS answered"
     " FROM work_item_comments m"
     " LEFT JOIN execution_events c ON c.id = m.call_id"
 )
-_COMMENT_ROWS = _COMMENT_ROWS_SQL.format(ended_wait=event_detail.ENDED_WAIT_SQL.format(row="m"))
+_COMMENT_ROWS = _COMMENT_ROWS_SQL.format(
+    ended_wait=event_detail.ENDED_WAIT_SQL.format(row="m"),
+    answered=event_detail.ANSWERED_SQL.format(row="m", call="c"),
+)
 #: The roots of an item with how many replies each has and its newest. A read
 #: closes the inner query with its own filter, order and limit, then `_ROOT_CALLS`.
 _ROOT_ROWS_SQL = (

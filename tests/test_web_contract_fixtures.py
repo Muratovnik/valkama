@@ -678,7 +678,8 @@ class _Scenario:
         }
 
     def others_finished(self) -> dict[str, dict]:
-        """A card whose watch on the other sessions fired: two finished, one waits for the owner.
+        """A card whose watch on the other sessions fired: two finished, one waits for the owner
+        in the middle of its turn and one for others with its turn over.
         What the sessions do is given, since it is read of the machine the test runs on."""
 
         ref = str(self.tool("create_work_item", space=SPACE, title="Last card")["reference"])
@@ -688,13 +689,28 @@ class _Scenario:
             session_id="6f1c2a8e-0000-4000-8000-0000000000f8",
             client="claude",
         )
-        one, two, asks = (
+        one, two, asks, expects = (
             other_sessions.Session(f"6f1c2a8e-0000-4000-8000-0000000000e{number}", "claude")
-            for number in range(3)
+            for number in range(4)
+        )
+        waits = (
+            composed.wait(
+                "condition",
+                f"when {ref} comes to review",
+                condition=composed.watch(
+                    "state", f"when {ref} comes to review", reference=ref, state="review"
+                ).message(),
+            ),
+            composed.wait("owner", f"the owner's answer on {ref}", reference=ref),
         )
         others = [
             other_sessions.Others(other_sessions.AT_WORK),
-            other_sessions.Others(other_sessions.FINISHED, (one, two), (asks,)),
+            other_sessions.Others(
+                other_sessions.FINISHED,
+                (one, two),
+                (asks,),
+                (other_sessions.Expecting(expects, waits),),
+            ),
         ]
         conn = store.connect()
         try:
@@ -1983,6 +1999,7 @@ class _Scenario:
                 },
                 "decisions": {key: list(names) for key, names in composed.DECISIONS.items()},
                 "watches": {key: list(names) for key, names in composed.WATCHES.items()},
+                "waits": {key: list(names) for key, names in composed.WAITS.items()},
                 "seen": {key: list(names) for key, names in composed.SEEN.items()},
                 "check_errors": {key: list(names) for key, names in composed.CHECK_ERRORS.items()},
                 "outcomes": {key: list(names) for key, names in composed.OUTCOMES.items()},
