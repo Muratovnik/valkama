@@ -166,9 +166,10 @@ says what it is:
 - `deferred`, on work put off, says what it waits on: `until`, `until_comments`
   (the count of new comments) or both, or `until_item` alone, `reached_at`
   once that came and the owner is asked, `then`, what was chosen (`work`, `ask`, or null
-  on older work), and `comes_back`, what will happen (`ready`, `triage` or `question`);
+  on older work), `when`, the condition beside its day that brings it back sooner, with how
+  its checks go, and `comes_back`, what will happen (`ready`, `triage` or `question`);
   `returned`, on work in triage that came
-  back, says why (`because`: `date`, `comments`, `completed`, `cancelled` or
+  back, says why (`because`: `date`, `comments`, `condition`, `completed`, `cancelled` or
   `deleted`, with the `item`) and when.
 - `triage_stack`, only on an item waiting for a triage review, is `{seen_at, seen_by}`:
   when a review marked it seen and who, both null while none did. `list_work_items`
@@ -487,8 +488,8 @@ A step has no field for a date, so write the day into its text in one of these f
 `DD.MM` is the first such day on or after the item was created. Any other date in a
 step is not read as its day. A session start names the step overdue longest in the
 space and counts the rest: the open steps nobody holds, on items nobody holds that are
-not put off. When the whole item waits for a day, `defer` it instead: it comes back by
-itself.
+not put off. When the whole item waits for a day, or for something a machine can check,
+`defer` it instead: it comes back by itself.
 
 ## One call, several writes
 
@@ -517,10 +518,10 @@ adds comments and replies, records its summary and moves its state.
 | `summary` | `{"done": "…", "next": "…", "why": "…", "friction": "none", "list": {"label": "…", "options": [...]}}`; bare text is refused showing this object | records the closing summary |
 | `triage_seen` | `true` or `false` | marks an item waiting for a triage review as seen, or takes the mark away; not with `transition`, `defer` or `move_out` |
 | `transition` | `{"state": "completed", "reason": "…", "force": false}`; a bare `"completed"` is `{"state": "completed"}` | moves the state |
-| `defer` | `{"until": "2026-12-01", "reason": "…", "then": "work", "force": false}`, on work put off already any of the first three alone; not with `transition`, `move_out` or `convert` | puts the item off until a day, a time with its zone, a count of new comments (`3 comments`), a count or a day whichever comes first (`2026-12-01 or 3 comments`), or an open item's close; `then` is `work` unless you send `ask`, for work that waits for the owner's word itself ([work model](work-model.md#goals-and-stages)) |
+| `defer` | `{"until": "2026-12-01", "reason": "…", "then": "work", "when": {"on": "github", …}, "force": false}`, on work put off already any of the first four alone; not with `transition`, `move_out` or `convert` | puts the item off until a day, a time with its zone, a count of new comments (`3 comments`), a count or a day whichever comes first (`2026-12-01 or 3 comments`), or an open item's close; `then` is `work` unless you send `ask`, for work that waits for the owner's word itself; `when`, with a day or time in `until`, is a condition that brings it back sooner ([work model](work-model.md#putting-work-off-until-something-happens)) |
 | `watch` | `{"on": "state", "item": "MAIN-14", "state": "review", "action": "wake", "expires_days": 7}` | waits for a condition and wakes you once, while your client is open ([watches](watches.md)) |
 | `watch_cancel` | `{"watch_id": "…"}`, or the id alone | cancels a waiting watch your session set |
-| `signal` | `{"name": "build-done", "note": "…"}`, or the name alone | fires the watches on the item that wait for that signal |
+| `signal` | `{"name": "build-done", "note": "…"}`, or the name alone | fires the watches on the item that wait for that signal, and brings the item back when it was put off until it |
 | `move_out` | `{"reason": "…", "force": false}`, not with `transition`, `defer` or `convert` | takes the item out of its goal or stage, to triage |
 | `start` | `{"when": "word", "words": "…"}`, `when` being `word` or `now`; `words` quotes the owner | on an accepted open goal or stage, makes it [wait for the owner's word to start](work-model.md#a-goal-that-waits-for-the-owners-word), or lifts that once they said so |
 
@@ -862,7 +863,7 @@ match is weak, and an item with no attached commit cannot show.
 | `queue_off` | The refusal says `the owner hands out work in MAIN by hand: take the item they named with claim_work_item`: do that. |
 | `workflow_guard` or a claim refused with `[acceptance_question]` | Wait for the owner's answer, then take it. |
 | `workflow_guard` with `[start_on_word]` | The goal waits for the owner's word: do not start its work. Once the owner said to start, lift it with `start` and their words; never answer, decline or withdraw its question. |
-| `[deferral]` | Send `until` and `reason`; `until` is a day, a time with its zone, a count of 1 to 999 new comments (`3 comments`), one count and one day or time joined by `or` (`2026-12-01 or 3 comments`, never with an item), or an open item other than this one and the goals and stages over it. On work put off already send any of `until`, `reason` and `then`; `then` is `work` or `ask`, and one the owner chose is theirs to change. |
+| `[deferral]` | Send `until` and `reason`; `until` is a day, a time with its zone, a count of 1 to 999 new comments (`3 comments`), one count and one day or time joined by `or` (`2026-12-01 or 3 comments`, never with an item), or an open item other than this one and the goals and stages over it. On work put off already send any of `until`, `reason`, `then` and `when`; `then` is `work` or `ask`, and one the owner chose is theirs to change. |
 | `[move_out]` | Give the reason the item leaves its goal or stage; an item under none, or closed, has nothing to move out of. |
 | `[parent]` | Clear a parent with `move_out`, not an edit; accept the goal or stage first, or move the item out, before accepted work goes under it. |
 | `[convert]` | Send the word the refusal names: `stage` for a task under a parent, `goal` for one without, a task kind for a goal or stage; move out what stands under a goal or stage first, and reopen a closed item. |
@@ -1000,7 +1001,7 @@ after reading the answer. Only these, and no script or command:
   `state` is terminal, `completed` when left out;
 - `{"do": "tick", "step": "<step item_id>"}`: an open step;
 - `{"do": "defer", "until": "2026-12-01", "reason": "…"}`, with `then: "ask"` for work that
-  comes back as a question;
+  comes back as a question and a `when` for the condition beside the day;
 - `{"do": "link", "other": "MAIN-5", "kind": "relates-to"}`, and `unlink` the same.
 
 Each takes `item`, an item of the same space, and acts on the item asked about

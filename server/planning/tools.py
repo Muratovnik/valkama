@@ -25,6 +25,7 @@ from . import (
     conditions,
     continuation,
     deferral,
+    github_condition,
     groups,
     images,
     item_projects,
@@ -35,6 +36,8 @@ from . import (
     model,
     named_estimates,
     option_actions,
+    package_condition,
+    page_condition,
     person_events,
     plan_sections,
     planned_files,
@@ -289,9 +292,9 @@ _OPTION_ACTIONS = {
     " the owner's choice of this option carries out, in order, as the owner's. do"
     " is transition (state, reason), close (summary, state: a completed or"
     " cancelled one, completed by default), tick (step: a step's item_id), defer"
-    " (until, reason), link or unlink (other, kind). item is the item, of this"
-    " space, it acts on: this one when left out. Each is checked now as its write"
-    " would be. On the answer one whose item moved since, or that is refused, is"
+    " (until, reason, then, when: as defer takes them), link or unlink (other, kind)."
+    " item is the item, of this space, it acts on: this one when left out. Each is"
+    " checked now as its write would be. On the answer one whose item moved since, or that is refused, is"
     " not made, and you hear why. Only the owner answers such a question, never"
     " declined or changed.",
     "items": {
@@ -310,6 +313,8 @@ _OPTION_ACTIONS = {
             },
             "step": _STR,
             "until": _STR,
+            "then": {"type": "string", "enum": list(deferral.THEN)},
+            "when": {"type": "object"},
             "other": WORK_ITEM_REFERENCE,
             "kind": {"type": "string", "enum": sorted(model.LINK_KINDS)},
         },
@@ -445,10 +450,26 @@ _UNTIL = _text(
     " or 3 comments; or the reference or work_item_id of the open item whose close it"
     " waits on.",
 )
+#: The fields of the conditions of the world outside, by their types alone: the skill's table
+#: and the refusal of a wrong call, both made from the registry, say what each kind takes.
+_OUTSIDE = {
+    **dict.fromkeys(("repo", "commit"), _STR),
+    "release": _text(github_condition.TAG_LIMIT),
+    "registry": {"type": "string", "enum": list(package_condition.REGISTRY_NAMES)},
+    "name": _text(package_condition.NAME_LIMIT),
+    "newer_than": _text(package_condition.VERSION_LIMIT),
+    **dict.fromkeys(("pr", "issue", "every_minutes"), _INT),
+    "awaits": {"type": "string", "enum": ["merged", "closed", "answered"]},
+    "url": _text(page_condition.URL_LIMIT),
+    **dict.fromkeys(("field", "contains"), _text(page_condition.TEXT_LIMIT)),
+    **{name: {"type": ["string", "number", "boolean"]} for name in ("at_least", "equals")},
+    **dict.fromkeys(("exists", "changed"), _BOOL),
+}
 #: What a batch's defer takes, and what putting work off does.
 _DEFER_FORM = (
     "Put the item off until a day, a time, a count of new comments on it, a count or a day"
-    " whichever comes first, or another open item's close: until and reason are both required. On"
+    " whichever comes first, or another open item's close: until and reason are both required. when"
+    " adds a condition a machine can check. On"
     " an item put off already, only what is named changes, then alone included. It"
     " moves to its deferred state and loses its claims; nothing takes it from the"
     " queue. When the wait is over, a cancelled or deleted item ending it as a close does,"
@@ -1570,8 +1591,13 @@ TOOLS = [
                 " completed, cancelled, started), answer (question answered),"
                 " silence (nothing new on item, or question unanswered, for"
                 " quiet_days), moment (at a day or time with its zone, or quota"
-                " five_hour or week: that window's reset) or signal (a process runs"
-                " `valkama signal <item> <signal>`). script is refused: this version runs none,"
+                " five_hour or week: that window's reset), signal (a process runs"
+                " `valkama signal <item> <signal>`), github (repo with commit: its checks"
+                " finished; pr or issue: awaits; release: a newer one), package (a stable"
+                " version on npm or pypi) or http (a public page or a JSON field). These three"
+                " are read at once: one that cannot be read, or has come, sets nothing, and"
+                " checked.seen in the answer, text from outside, is what stands there now."
+                " script is refused: this version runs none,"
                 " so have your own process send a signal. action: wake (default),"
                 " to_triage (this item back to triage) or ask (a question to the"
                 " owner). It expires after expires_days (default 7, at most 30) and"
@@ -1598,6 +1624,7 @@ TOOLS = [
                     "at": _text(watches.TEXT_LIMIT),
                     "quota": {"type": "string", "enum": list(conditions.QUOTA_WINDOWS)},
                     "signal": _SIGNAL_NAME,
+                    **_OUTSIDE,
                     "action": {"type": "string", "enum": list(watches.ACTIONS)},
                     "wakes": {"type": "string", "enum": list(watches.WAKES)},
                     "expires_days": {
@@ -1620,8 +1647,9 @@ TOOLS = [
                 ],
             },
             "signal": {
-                "description": "Fire every waiting watch on the item that waits for name. Refused"
-                " with signal_unexpected when none does. The note reaches the"
+                "description": "Fire every waiting watch on the item that waits for name, and bring"
+                " it back when it is put off until that signal. Refused"
+                " with signal_unexpected when nothing waits for it. The note reaches the"
                 " setter as untrusted text.",
                 "anyOf": [
                     {
@@ -1714,6 +1742,19 @@ TOOLS = [
                         " back to work; ask, the owner is asked first, only when what it waits"
                         " for is itself the owner's word, never because the owner put it off"
                         " until something.",
+                    },
+                    "when": {
+                        "type": "object",
+                        "description": "A condition that brings the work back before until, a"
+                        " day or time, which is then the latest: on and that kind's fields, as"
+                        " watch takes github, package, http and signal. A new until without"
+                        " when drops it.",
+                        "properties": {
+                            "on": {"type": "string", "enum": conditions.names(conditions.DEFER)},
+                            "signal": _SIGNAL_NAME,
+                            **_OUTSIDE,
+                        },
+                        "required": ["on"],
                     },
                     "force": _FORCE,
                 },

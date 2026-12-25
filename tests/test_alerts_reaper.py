@@ -276,6 +276,7 @@ class WhichListenerTests(ReaperHarness):
             mock.patch.object(http_surface.housekeeping, "start_up", return_value=[]),
             mock.patch.object(http_surface.housekeeping, "start_transcript_sweep"),
             mock.patch.object(http_surface.housekeeping, "start_planning_sweep"),
+            mock.patch.object(http_surface.housekeeping, "start_condition_checks"),
             mock.patch.object(http_surface.housekeeping, "start_pulse"),
             mock.patch.object(http_surface.housekeeping, "start_archive_compression", compression),
             mock.patch.object(http_surface.housekeeping, "start_prices", prices),

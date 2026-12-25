@@ -107,10 +107,11 @@ SIGNAL_IDENTITY = planning_calls.Identity(
 
 
 def signal_main(reference: str, name: str, note: str | None) -> None:
-    """Send the signal `name` to the item: every watch on it waiting for that name fires.
+    """Send the signal `name` to the item: every watch on it waiting for that name fires, and
+    the item comes back when it is put off until that signal.
 
     A process outside Valkama says this way that what a watch waits for has happened.
-    One write, committed whole; a signal no waiting watch expects, or any other refusal,
+    One write, committed whole; a signal nothing on the item expects, or any other refusal,
     writes nothing and exits 1 with the reason on stderr. The note reaches the session
     that set the watch as untrusted text.
     """
@@ -125,7 +126,8 @@ def signal_main(reference: str, name: str, note: str | None) -> None:
             raise SystemExit(1) from error
         conn.commit()
     fired = answer["fired"]
-    print(f"signal {name}: {len(fired)} watch{'' if len(fired) == 1 else 'es'} fired")
+    back = "; the item came back" if answer["returned"] else ""
+    print(f"signal {name}: {len(fired)} watch{'' if len(fired) == 1 else 'es'} fired{back}")
 
 
 def _watch_runner_main(options: argparse.Namespace) -> None:

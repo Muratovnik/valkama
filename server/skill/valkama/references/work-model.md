@@ -203,6 +203,24 @@ deferred, ends the wait, and so does merging it into work that is not put off; a
 comment sent in the same call as that claim, move or a new `defer` brings nothing
 back.
 
+### Putting work off until something happens
+
+When a machine can tell that the wait is over, say it in `when`, beside the latest day in
+`until`: whichever comes first brings the work back, saying what came.
+
+```json
+{"id": "MAIN-12", "defer": {"until": "2027-03-01", "reason": "needs the stable 27",
+  "when": {"on": "package", "registry": "npm", "name": "electron-builder", "at_least": "27.0.0"}}}
+```
+
+`when` takes `github`, `package`, `http` and `signal`, with the fields of
+[a watch](watches.md#setting-a-watch); for another item, a day or comments name them in
+`until`. It is read as you set it, `deferred.when.checked` says what stands there, and no
+limit of a session counts it. It also ends when what you wait for will never come or can no
+longer be read, and the work then comes back with that reason instead of waiting for the
+day. A new `until` without `when` takes the condition away; a new `when` replaces it. Choose
+the day as the date to look yourself if nothing has come.
+
 ### A goal that waits for the owner's word
 
 An accepted goal may still have to wait: the owner approved the plan and said not to

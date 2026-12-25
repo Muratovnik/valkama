@@ -675,8 +675,10 @@ class ComposedOutcomeTests(Watches):
         for reference in (waits, closes, refuses, unreached):
             self.agent("claim_work_item", AS_B, id=reference)
         # Two on one item: the first takes it back to triage, the second finds it there.
-        for reference in (waits, waits, closes, refuses, unreached):
+        for reference in (waits, waits, refuses, unreached):
             self.watch(reference=reference, on="signal", signal="back", action="to_triage")
+        # What a closing brings about itself is the one end a closed item's watch comes to.
+        self.watch(reference=closes, on="state", item=closes, state="cancelled", action="to_triage")
         self.person(APPLY, id=closes, summary={"done": "No", "next": "No"}, transition="cancelled")
         refusal = "[guard] the item stays where it stands"
 
@@ -684,7 +686,6 @@ class ComposedOutcomeTests(Watches):
             raise model.PlanningError(refusal)
 
         self.agent("apply_work_item_changes", AS_D, id=waits, signal="back")
-        self.agent("apply_work_item_changes", AS_D, id=closes, signal="back")
         with mock.patch.object(service, "_transition", refused):
             self.agent("apply_work_item_changes", AS_D, id=refuses, signal="back")
         with mock.patch.object(states, "reachable", lambda *_args: None):
@@ -706,7 +707,7 @@ class ComposedOutcomeTests(Watches):
                     {"key": "in_triage", "values": {}},
                 ),
                 (
-                    "the signal back came; it is closed and stays so",
+                    f"{closes} came to cancelled; it is closed and stays so",
                     {"key": "closed", "values": {}},
                 ),
                 (
@@ -773,7 +774,7 @@ class SignalCommandTests(Watches):
         before = self.conn.execute("SELECT COUNT(*) FROM execution_events").fetchone()[0]
         code, _out, err = self.signal(self.alpha, "build-done")
         self.assertEqual(1, code)
-        self.assertIn(f"no watch on {self.alpha} waits for the signal build-done", err)
+        self.assertIn(f"nothing on {self.alpha} waits for the signal build-done", err)
         after = self.conn.execute("SELECT COUNT(*) FROM execution_events").fetchone()[0]
         self.assertEqual(before, after, "the refused signal left no call")
         code, _out, _err = self.signal(self.alpha, "Not A Name")

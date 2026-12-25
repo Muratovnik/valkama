@@ -30,6 +30,7 @@ from ..store_identity.metadata import ScopeError, database_file
 from . import (
     acknowledgements,
     calls,
+    conditions,
     deferral,
     event_detail,
     item_projects,
@@ -1137,6 +1138,8 @@ def _put_off(conn: sqlite3.Connection, row: sqlite3.Row, state: Mapping | None) 
         found = deferral.record(conn, identity)
         if found is None:
             return {}
+        kept = deferral.held(conn, identity)
+        found["when"] = conditions.put_off_record(conn, None if kept is None else kept.when)
         found["comes_back"] = put_off_returns.comes_back(conn, row, participation.load(conn))
         return {"deferred": found}
     if category == "triage":

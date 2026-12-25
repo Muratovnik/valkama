@@ -119,6 +119,7 @@
           },
           "reached_at": null,
           "then": "work",
+          "when": null,
           "comes_back": "triage"
         },
         "agents": [],
