@@ -75,6 +75,7 @@ import { usePageSections } from '@/pages/analytics/composables/usePageSections.t
 import { usePanelRoom } from '@/pages/analytics/composables/usePanelRoom.ts'
 import { useQuota } from '@/pages/analytics/composables/useQuota.ts'
 import { useRailTiles } from '@/pages/analytics/composables/useRailTiles.ts'
+import { provideReadTurns } from '@/pages/analytics/composables/useReadTurns.ts'
 import { provideReadWaits } from '@/pages/analytics/composables/useReadWaits.ts'
 import { useRefusal } from '@/pages/analytics/composables/useRefusal.ts'
 import { provideScopeWords } from '@/pages/analytics/composables/useScopeWords.ts'
@@ -183,11 +184,19 @@ function narrowToPeriod(span: OwnPeriod, label: string, framed = false) {
 
 /** What the context strip narrows every read of the page to; the quota is an account's and is not. */
 const scope = () => ({ space: props.space, projectId: props.projectId })
+/** The sections that read an answer of their own, which the page's other reads wait for. */
+const OWN_ANSWER: ReadonlySet<AnalyticsSection> = new Set([
+  MCP_ACTIVITY_SECTION,
+  PAUSES_SECTION,
+  TIMELINE_SECTION,
+  WAITS_SECTION,
+])
+const { turn } = provideReadTurns(() => OWN_ANSWER.has(view.value.by))
 /** The page's reads, asked once however many of its parts ask them (`useSharedUsage`). */
-const shared = provideSharedUsage({ view: () => view.value, scope })
+const shared = provideSharedUsage({ view: () => view.value, scope, turn })
 // Register the selected context report before the page asks for its background tiles.
 // In any other section useContextRead gives the visible report the first request.
-const context = useContextRead({ now: shared.now, scope, view: () => view.value })
+const context = useContextRead({ now: shared.now, scope, turn, view: () => view.value })
 /** What the page's colours are ranked over: the period without its filters (`useColourPlaces`). */
 const places = provideColourPlaces({ shared, view: () => view.value, scope })
 /** The page's one status region for its read waits: it says the word while any of them shows. */
@@ -789,6 +798,10 @@ defineExpose({ refresh, scopeTarget: computed(() => bar.value?.scopeTarget ?? nu
 .analytics-panel {
   /* What the keyboard reaches at an edge of the scroll keeps room for its ring there. */
   --size-focus-margin: var(--size-ring-room);
+
+  /* What stays at the top as a section scrolls stands at the panel's edge: at its padding, the
+     rows that pass under it showed again over it. */
+  --size-stuck-top: calc(-1 * var(--space-3));
 
   position: relative;
   display: grid;

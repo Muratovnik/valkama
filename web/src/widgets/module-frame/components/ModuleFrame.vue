@@ -68,7 +68,13 @@ const props = defineProps<{ label: string; module: ModuleFrameModule }>()
   .module-decisions,
   .module-volumes
 ) {
-  height: 100%;
+  /* Out of the frame's flow, so it is laid out once, at the frame's own size. In the flow a frame
+     that takes what its pane leaves is first measured with no height and then with its own, and a
+     module that asks how tall its room is (`ReportRoom`) had everything in it styled anew each
+     time: a tenth of a second and more on a full page, whatever had changed on it. */
+  position: absolute;
+  inset: 0;
+  min-height: 0;
   padding: 0;
 }
 </style>

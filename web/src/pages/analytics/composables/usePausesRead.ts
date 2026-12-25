@@ -11,6 +11,7 @@
  * that fails keeps it and says so, and a first read that fails says the pauses could not be read.
  * A later read always replaces an earlier one, so a slow answer never draws over a newer one.
  */
+import { useReadAhead } from '@/pages/analytics/composables/useReadTurns.ts'
 import { useReportRead } from '@/pages/analytics/composables/useReportRead.ts'
 import type { UsageScope } from '@/pages/analytics/composables/useSharedUsage.ts'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
@@ -38,6 +39,10 @@ export function usePausesRead(options: { scope: () => UsageScope; view: () => An
       return { pauses: await fetchPauses(query, signal, progress) }
     },
   })
+
+  // Until it is answered or the server says how far it got, which over a long period is all it says
+  // for a while: the rest of the page does not wait for that.
+  useReadAhead(() => read.value.status === 'loading' && !read.value.progress)
 
   return {
     anew,

@@ -60,6 +60,11 @@ const props = defineProps<{
   view: TimeView
   /** What a pixel that shows one look for several stretches says of them; none by default. */
   columnHint?: (marks: readonly LaneMark[]) => TooltipValue
+  /**
+   * Whether the lane is drawn: one far from what the reader sees keeps its place with nothing in
+   * it. A question and not an answer, so that a lane coming near draws itself alone.
+   */
+  drawn?: () => boolean
 }>()
 
 const emit = defineEmits<{
@@ -100,15 +105,17 @@ function wordsOf(mark: LaneMark, width: number) {
   return laidOutWidth(mark.text, font.value) + 2 * WORDS_INSET <= width ? mark.text : ''
 }
 
-const placed = computed(() =>
-  strip.value
+const shows = computed(() => props.drawn?.() ?? true)
+const placed = computed(() => {
+  if (!shows.value) return []
+  return strip.value
     ? stripParts(
         props.marks.map((mark) => ({ end: mark.end ?? props.now, start: mark.start })),
         props.field,
         props.view,
       )
-    : drawnParts(props.marks, props.field, props.view, props.now),
-)
+    : drawnParts(props.marks, props.field, props.view, props.now)
+})
 
 /** A lane of states draws each pixel a part thinner than a pixel stands in as one look. */
 const states = computed(() => props.kind === 'states')

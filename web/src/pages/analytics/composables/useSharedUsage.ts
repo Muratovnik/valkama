@@ -17,11 +17,16 @@
  *
  * A reader that stops waiting stops only itself; the request goes on while anyone else waits for
  * it, and is dropped once nobody does. A read that fails is forgotten, so asking again asks again.
+ * Where the section on show reads an answer of its own, the page's reads wait for it (`turn`, of
+ * `useReadTurns`). A read that section asks itself says so (`priority` high): it goes at once, and
+ * takes along the same read another part asked before it and which still waits.
  * An answer already in hand can be taken at once (`peek`), so a part that finds its read answered
  * draws it in the same update as the answer it belongs to, with no wait between.
  */
-import { inject, provide, toRaw } from 'vue'
-import type { InjectionKey } from 'vue'
+import { inject, provide, shallowRef, toRaw } from 'vue'
+import type { InjectionKey, ShallowRef } from 'vue'
+
+import { until } from '@vueuse/core'
 
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import { fetchUsage, usageParameters } from '@/shared/api/analyticsApi.ts'
@@ -49,7 +54,10 @@ export interface SharedUsage {
   now: () => Date
   /** The answer to `query` already in hand for the view on show; undefined while it is not. */
   peek: (query: UsageQuery) => Usage | undefined
-  /** `priority` is the request's when this call sends it; a call that follows one in flight takes it. */
+  /**
+   * `priority` is the request's when this call sends it; a call that follows one in flight takes it.
+   * A high one waits for no other part of the page (`turn`).
+   */
   read: (query: UsageQuery, signal?: AbortSignal, priority?: RequestPriority) => Promise<Usage>
   /** Forget every answer and the moment, as a refresh does: what is asked next is asked anew. */
   renew: () => void
@@ -76,13 +84,27 @@ const currentPeriod = (usage: Usage): Usage => ({ ...usage, comparison: null })
 /**
  * The page's shared reads for the view `viewKey` names: a new key, like `renew`, forgets every
  * answer and the moment. `clock` is the time a new view is read as of, and `space` the space every
- * read is narrowed to, which `viewKey` names too.
+ * read is narrowed to, which `viewKey` names too. `turn` is the moment a read of no urgency may go.
  */
 export function createSharedUsage(
   viewKey: () => string,
   clock = () => new Date(),
   space: () => string | null = () => null,
+  turn?: () => Promise<void> | undefined,
 ): SharedUsage {
+  /** Each read still waiting for its turn, by its key: set, it goes at once. */
+  const waiting = new Map<string, ShallowRef<boolean>>()
+
+  /** Holds a read until its turn, or until the section on show asks the same. */
+  async function holdUntil(turned: Promise<void>, name: string) {
+    const goes = shallowRef(false)
+    waiting.set(name, goes)
+    await Promise.race([turned, until(goes).toBe(true)])
+    goes.value = true
+    // The same read of a renewed view may wait under this name by now.
+    if (waiting.get(name)?.value) waiting.delete(name)
+  }
+
   const queries = createViewQueries<Usage>()
   let moment: Date | null = null
   let view: string | null = null
@@ -116,7 +138,10 @@ export function createSharedUsage(
   function read(asked: UsageQuery, signal?: AbortSignal, priority?: RequestPriority) {
     sync()
     const query = scoped(asked)
-    return queries.read(keyOf(query), signal, async (request, current) => {
+    const name = keyOf(query)
+    const waits = waiting.get(name)
+    if (waits && priority === 'high') waits.value = true
+    return queries.read(name, signal, async (request, current) => {
       // A tile can use the page's comparison. If it fails, all the waiting tiles
       // share one fallback for the current period, and only in the same view.
       const combined = withComparison(query)
@@ -126,6 +151,11 @@ export function createSharedUsage(
         } catch (error) {
           if (request.aborted || !current() || viewKey() !== view) throw error
         }
+      }
+      const turned = priority === 'high' ? undefined : turn?.()
+      if (turned) {
+        await holdUntil(turned, name)
+        request.throwIfAborted()
       }
       const result = await readNamed(query, { signal: request, priority })
       received.set(result.total, new Date())
@@ -159,6 +189,8 @@ const unshared: SharedUsage = {
 /** The Analytics page's shared reads, for the page itself and every part inside it. */
 export function provideSharedUsage(options: {
   scope: () => UsageScope
+  /** When a read of another part than the section on show may be sent (`useReadTurns`). */
+  turn: () => Promise<void> | undefined
   view: () => AnalyticsView
 }): SharedUsage {
   const shared = createSharedUsage(
@@ -168,6 +200,7 @@ export function provideSharedUsage(options: {
     },
     undefined,
     () => options.scope().space,
+    options.turn,
   )
   provide(SHARED, shared)
   return shared

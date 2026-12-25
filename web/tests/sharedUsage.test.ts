@@ -216,6 +216,39 @@ describe('the shared reads of the Analytics page', () => {
     assert.equal(asked.length, 2)
   })
 
+  test('hold a read until its turn, and send at once what the section on show asks', async () => {
+    const asked = server()
+    const turned = deferred<void>()
+    const shared = createSharedUsage(
+      () => 'week',
+      undefined,
+      undefined,
+      () => turned.promise,
+    )
+    const names = () =>
+      asked.map(({ url }) => new URL(url, 'http://127.0.0.1').searchParams.get('group_by'))
+    const tile = shared.read(query('model'))
+    void shared.read(query('role'))
+    const left = new AbortController()
+    const leaving = shared.read(query('effort'), left.signal)
+    await settle()
+    assert.deepEqual(names(), [])
+
+    // The section's own read goes at once, and takes along the same one that waited.
+    void shared.read(query('project'), undefined, 'high')
+    const same = shared.read(query('model'), undefined, 'high')
+    await settle()
+    assert.deepEqual(names().toSorted(), ['model', 'project'])
+    for (const read of asked) read.answer()
+    assert.equal(await tile, await same)
+
+    left.abort()
+    await assert.rejects(leaving)
+    turned.resolve()
+    await settle()
+    assert.deepEqual(names().toSorted(), ['model', 'project', 'role'])
+  })
+
   test('share the current period with a tile without giving it the comparison', async () => {
     const asked = server()
     const shared = createSharedUsage(() => 'custom')

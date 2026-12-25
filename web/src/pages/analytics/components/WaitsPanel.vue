@@ -12,6 +12,7 @@ import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
 import TimelineScopeSelect from '@/pages/analytics/components/TimelineScopeSelect.vue'
 import WaitsByWork from '@/pages/analytics/components/WaitsByWork.vue'
+import { useReadAhead } from '@/pages/analytics/composables/useReadTurns.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { useTimelineScope } from '@/pages/analytics/composables/useTimelineScope.ts'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
@@ -107,6 +108,8 @@ watch(
   },
   { immediate: true },
 )
+
+useReadAhead(() => reading.value && !data.value)
 
 function chooseGroup(value: string) {
   const group = WAIT_GROUPS.find((entry) => entry === value)
