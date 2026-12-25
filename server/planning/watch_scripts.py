@@ -517,7 +517,8 @@ def _named(value: str, folder: str, root: str) -> str | None:
     """The file or folder a value names from `folder`; None when it names none, a refusal
     when it stands outside the project."""
 
-    if not value:
+    if not value.strip("/\\"):
+        # A slash alone, as in `--sep=/`, is a sign: a program loads nothing by the root itself.
         return None
     if value.startswith(("\\\\", "//")):
         raise _refused(f"the argument {visible(value)} is a network or device path")

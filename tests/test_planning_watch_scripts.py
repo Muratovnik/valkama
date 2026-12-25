@@ -569,6 +569,12 @@ class BypassTests(Scripts):
                     [program, f"{before}../lib/x.js"], str(self.folder), [str(self.one)]
                 )
                 self.assertIn(("../lib/x.js", "near"), text.files)
+        for sign in ("--sep=/", "/", "-d\\", "a//"):
+            with self.subTest(sign=sign):
+                watch_scripts.fix([program, sign], str(self.folder), [str(self.one)])
+        root = os.path.splitdrive(self.base)[0] + os.sep
+        if root != os.sep:
+            self.assertIn("outside the project", self.refusal(argv=[program, f"--at={root}"]))
         text = watch_scripts.fix(
             [program, "https://example.org/x.js"], str(self.folder), [str(self.one)]
         )
