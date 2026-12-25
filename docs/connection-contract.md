@@ -5738,9 +5738,10 @@ the store's done tasks took once five are measured. `force` does not lift it. A 
 needs no estimate, and neither does a person's claim in the browser.
 
 The queue and a launch give a task its new holder has not read. `claim_ready_work_item`
-answers `estimate_due: true` in its `work_item`, and the holder's next write to the
-item is refused until it names `estimate_minutes` or releases the item. Named there, the
-estimate is the plan; after another write it is not.
+answers `estimate_due: true` in its `work_item`. With `estimate_required` on, the holder's
+next write to the item is refused until it names `estimate_minutes` or releases the item;
+with it off, the answer only says so and the write passes. Named there, the estimate is the
+plan; after another write it is not.
 
 `GET /api/planning/work-item/plan-fact` with `id` reads one task's estimates beside its
 agent time, as `plan_fact`:
