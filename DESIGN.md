@@ -3046,7 +3046,7 @@ queue would still not give is muted: its title takes the finished tile's muted i
 its first line ends with the blocker, or, with none open, a sign and a word for the queue's
 first reason — «ждёт ответа», «ждёт условия», «вручную», «отложено выше», «ждёт вашего слова», «другое
 пространство» — whose
-whole sentence, «Очередь её не выдаёт: она ждёт ответа владельца», is its name and its
+whole sentence, «Агент не возьмёт её из очереди: она ждёт вашего ответа», is its name and its
 hover text. Tone alone means nothing and a hint is not seen, so the word is on the tile; a
 line short of room keeps the sign. Elsewhere the column says why: work in triage, put off or
 at work is not ready, and a ready tile the queue gives is the norm and says nothing.
@@ -4248,7 +4248,17 @@ A refusal the interface has no words for is said generally, «Сервис от�
 the reason stands on the page the server's own English sentence is closed under it, «Ответ
 сервиса» (`FailureAnswer`); a notice at the window's corner says the general sentence alone. The
 English sentence never stands in the reason itself: it did at a dozen places, in the middle of a
-Russian screen. `check:ui-system` refuses a file that reads an error's own words.
+Russian screen. `check:ui-system` refuses a file that reads an error's own words. A tile a refused
+move sent back is named with the state it was to go to, since the notice stands away from it and
+the tile is in its old column by then: «MAIN-12: перевод в «В работе» не выполнен.», then the
+reason, which says what to do («возьмите её на себя, или её возьмёт агент»).
+**What one press takes away comes back at one press.** A saved view, an order set by hand, the
+colours chosen, a label's rule, a link or a draft goes at the press, and the notice at the
+window's corner says what went with «Отменить» beside it (`useUndoNotice`), as a mail client does
+with a letter. A question before each such press would be answered unread, and a slip is seen only
+once it is done. It is said only when it has happened, so a refused removal says why and nothing
+else. What cannot be put back as it was, work that closes, a watch, a price or a space, asks first
+instead (`ConfirmStrip`).
 **Closing work from its card.** Each write that closes work or puts it off asks before it goes,
 and a refusal keeps what was chosen with the reason under it. A reason stands in the reader's
 language on a card, in its windows and after a move on the board, as every refusal does (**A refusal in the reader's language**). Completing a task asks

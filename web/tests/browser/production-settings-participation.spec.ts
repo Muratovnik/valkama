@@ -27,7 +27,7 @@ import { test } from './test.ts'
 const WIDTHS = [1280, 760, 390] as const
 
 for (const width of WIDTHS) {
-  test(`a set shows every row with its value, and rows that match no set choose none, at ${width}px`, async ({
+  test(`a set shows every row with its value, and rows that match no set are one of their own, at ${width}px`, async ({
     page,
   }) => {
     await installBackend(page)
@@ -45,7 +45,7 @@ for (const width of WIDTHS) {
     await expect.poll(() => writes).toEqual([{ space: null, set: 'minimal' }])
 
     await row(page, 'goal_close').getByRole('radio', { name: 'Person' }).click()
-    await expect(checked(row(page, 'set'))).toHaveCount(0)
+    await expect(checked(row(page, 'set'))).toHaveText('Your own')
     await expect(row(page, 'set')).toContainText('Differs from “Minimal” in 1 row.')
     await expect(row(page, 'goal_close').getByText('In “Minimal”: Agent')).toBeVisible()
     await expectNoSilentClipping(page, `Participation, shared, at ${width}px`)

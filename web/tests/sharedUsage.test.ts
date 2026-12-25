@@ -238,7 +238,8 @@ describe('the shared reads of the Analytics page', () => {
     void shared.read(query('project'), undefined, 'high')
     const same = shared.read(query('model'), undefined, 'high')
     await settle()
-    assert.deepEqual(names().toSorted(), ['model', 'project'])
+    assert.equal(asked.length, 2)
+    assert.deepEqual(new Set(names()), new Set(['model', 'project']))
     for (const read of asked) read.answer()
     assert.equal(await tile, await same)
 
@@ -246,7 +247,7 @@ describe('the shared reads of the Analytics page', () => {
     await assert.rejects(leaving)
     turned.resolve()
     await settle()
-    assert.deepEqual(names().toSorted(), ['model', 'project', 'role'])
+    assert.deepEqual(names().slice(2), ['role'])
   })
 
   test('share the current period with a tile without giving it the comparison', async () => {

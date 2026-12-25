@@ -14,10 +14,12 @@ import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useIns
 
 import { updateWorkItemDescription } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { draftSlot } from '@/shared/lib/draftSlot.ts'
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
 import { itemTextKey } from '@/shared/lib/sentPlace.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
+import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
@@ -35,6 +37,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
+const sayUndoable = useUndoNotice()
 const uploading = provideEditorUploads()
 type EditSource = 'published' | 'draft'
 const editSource = ref<EditSource | null>(null)
@@ -61,6 +64,18 @@ const cancelFailed = ref(false)
 function forget() {
   recovered.value = {}
   saved.forget()
+}
+/** The draft goes at a press, and the notice brings it back, the reader on another card by then or not. */
+function dropDraft() {
+  const key = saved.key()
+  const dropped = recovered.value
+  forget()
+  sayUndoable(t('workItem.versions.forgotten', { reference: props.item.reference }), () => {
+    const slot = draftSlot(() => key)
+    // Another draft begun since is the reader's latest word.
+    if (!Object.keys(slot.read()).length) slot.write(dropped)
+    if (saved.key() === key) recovered.value = saved.read()
+  })
 }
 let seeded = ''
 watch(
@@ -314,7 +329,7 @@ const draftTitle = computed(() =>
       <VButton
         size="compact"
         variant="text"
-        @click="forget"
+        @click="dropDraft"
         >{{ t('workItem.versions.forget') }}</VButton
       >
     </div>

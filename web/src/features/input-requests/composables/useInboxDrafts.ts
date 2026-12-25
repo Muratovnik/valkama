@@ -72,9 +72,15 @@ export function useInboxDrafts(host: {
       gone.value.has(key) && !known.value.has(key) ? [{ key, text: draftText(draft) }] : [],
     ),
   )
+  /** What comes back puts a lost draft where it was. */
   function drop(key: string) {
+    const draft = drafts.value[key]
     delete drafts.value[key]
     gone.value.delete(key)
+    return () => {
+      drafts.value[key] ??= draft
+      gone.value.add(key)
+    }
   }
   /** A choice alone is no one's words, and with its question gone it says nothing. */
   function lose(key: string) {

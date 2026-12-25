@@ -90,6 +90,7 @@ import {
 import { historyEventId } from '@/shared/api/turnResultApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
 import type { NoticeKind } from '@/shared/lib/notice.ts'
+import { useStateName } from '@/shared/lib/useStateName.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 
 const props = defineProps<{
@@ -123,6 +124,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const nameOf = useStateName()
 
 const {
   externalProject,
@@ -506,7 +508,10 @@ const {
   place: placeItem,
 } = usePlanningMoves({
   model,
-  failure: (error) => moveFailure(error, t),
+  failure: (error, { reference, state: key }) => {
+    const state = model.value?.workflow?.states.find((target) => target.key === key)
+    return moveFailure(error, { reference, state: state ? nameOf(state) : key }, t)
+  },
   notice: (message) => emit('notice', message),
   requestMove: (move) => panel.value?.requestMove(move),
   reload: loadPlanning,

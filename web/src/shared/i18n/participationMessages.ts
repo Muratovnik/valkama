@@ -104,6 +104,7 @@ export const participationMessages = {
       create: 'Add «{label}»',
       remove: 'Remove rule',
       removeName: 'Remove the rule of {label}',
+      removed: 'The rule of {label} is removed',
     },
     launch: {
       title: 'Agent launch',
@@ -221,6 +222,7 @@ export const participationMessages = {
       create: 'Добавить «{label}»',
       remove: 'Убрать правило',
       removeName: 'Убрать правило метки {label}',
+      removed: 'Правило метки {label} убрано',
     },
     launch: {
       title: 'Запуск агентов',

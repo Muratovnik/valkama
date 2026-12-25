@@ -11,14 +11,14 @@
 import { computed, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useOpenNotice } from '@/features/session-open/openNotice.ts'
-
 import { isSymmetricLink } from '@/entities/work-item/utils/linkDirection.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { linkWorkItems } from '@/shared/api/planningApi.ts'
 import type { PlanningEdge } from '@/shared/api/planningModel.ts'
 import { failureSentence } from '@/shared/lib/failureWords.ts'
+import { useNotice } from '@/shared/lib/notice.ts'
+import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 
 /** How a menu links a task. A duplicate is not among them: the card closes or merges one. */
 export const LINK_VERBS = [
@@ -49,7 +49,8 @@ const WHY = { elsewhere: 'graph.linkElsewhere', self: 'graph.linkSelf', taken: '
 
 export function useGraphLinkPick({ edges, here }: PickInput) {
   const { t } = useI18n()
-  const say = useOpenNotice()
+  const say = useNotice()
+  const sayUndoable = useUndoNotice()
   const ask = shallowRef<LinkAsk | null>(null)
   const busy = shallowRef(false)
 
@@ -93,10 +94,7 @@ export function useGraphLinkPick({ edges, here }: PickInput) {
       await linkWorkItems({ id: from.id, other: to.id, kind: current.kind })
       if (ask.value === current) ask.value = null
       const names = { from: from.reference, to: to.reference }
-      say(t(`graph.linked.${current.kind}`, names), 'done', {
-        label: t('graph.linkUndo'),
-        run: () => void undo(from, to, current.kind),
-      })
+      sayUndoable(t(`graph.linked.${current.kind}`, names), () => void undo(from, to, current.kind))
     } catch (error) {
       say(t('graph.linkFailed', { reason: failureSentence(writeFailure(error, t)) }), 'refused')
     } finally {

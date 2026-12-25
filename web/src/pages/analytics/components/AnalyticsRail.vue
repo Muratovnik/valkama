@@ -35,6 +35,7 @@ import { isQuotaSection, OVERVIEW } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection } from '@/shared/api/analyticsAddress.ts'
 import { listOrder, mergeOrder, orderStorage } from '@/shared/lib/listOrder.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import { listOrderActions, ORDER_KEYS, orderStep } from '@/shared/ui/listOrderActions.ts'
 import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -66,6 +67,7 @@ function mark(section: AnalyticsSection) {
 const ids = useId()
 
 const { t } = useI18n()
+const sayUndoable = useUndoNotice()
 
 /** The chart a section's tile draws: the overview's days, a window of the quota, or shares. */
 function chartOf(section: AnalyticsSection) {
@@ -115,7 +117,11 @@ function actionsAt(index: number) {
     move(to) {
       if (to === null) {
         const moved = sectionOrder.value[index]
+        const own = stored.value
         stored.value = []
+        sayUndoable(t('liveWork.orderReset'), () => {
+          stored.value = own
+        })
         announce(sectionOrder.value.indexOf(moved))
       } else move(index, to)
     },

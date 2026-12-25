@@ -188,6 +188,7 @@ export const en = {
   },
   notice: {
     dismiss: 'Dismiss the notice',
+    undo: 'Undo',
   },
   navigation: {
     home: 'Go to the home page',
@@ -625,6 +626,7 @@ export const en = {
       openCreated: 'Open {reference}',
       selected: 'Selected: {reference}',
       remove: 'Remove link to {reference} · {relation}',
+      removed: 'The link of {item} and {reference} is removed',
       direction: 'Direction',
       outgoing: 'From this task',
       incoming: 'To this task',
@@ -718,6 +720,8 @@ export const en = {
         missing: 'Enter the external reason for blocking.',
       },
     },
+    moveRefused: '{reference} was not moved to “{state}”.',
+    moveUnanswered: '{reference}, the move to “{state}”.',
     moveConflict:
       'The work changed before the move reached it. The board shows where it is now; try again.',
     refusal: {

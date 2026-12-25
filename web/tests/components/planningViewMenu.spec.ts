@@ -18,6 +18,8 @@ import { readSavedViews } from '@/shared/lib/savedViews.ts'
 import type { SavedView, SavedViews } from '@/shared/lib/savedViews.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
+import { noticesSaid } from '../support/noticesSaid.ts'
+
 const PLACE = 'scope:MAIN'
 const OTHER = 'scope:SIDE'
 const STORAGE = 'valkama-settings'
@@ -38,11 +40,12 @@ function store(views: SavedViews) {
 
 const stored = () => readSavedViews(JSON.parse(localStorage.getItem(STORAGE) ?? '{}').views)
 
-function menu(locale = 'en') {
+function menu(locale = 'en', provide = {}) {
   setActivePinia(createPinia())
   return mount(PlanningViewMenu, {
     props: { view: 'kanban', grouping: 'none', place: PLACE, state: { view: 'kanban' } },
     global: {
+      provide,
       plugins: [createI18n({ legacy: false, locale, messages, pluralRules })],
       stubs: { VMenu: MenuStub, SaveViewDialog: true },
     },
@@ -233,7 +236,8 @@ it('marks and offers to delete the chosen view among two with equal state', asyn
       { name: 'Second', state },
     ],
   })
-  const wrapper = menu()
+  const { said, provide } = noticesSaid()
+  const wrapper = menu('en', provide)
   expect(choice(wrapper, 'views').value).toBe('First')
   choice(wrapper, 'views').select('Second')
   await wrapper.vm.$nextTick()
@@ -245,6 +249,16 @@ it('marks and offers to delete the chosen view among two with equal state', asyn
   remove.select()
   await wrapper.vm.$nextTick()
   expect(stored()[PLACE]?.map((view) => view.name)).toEqual(['First'])
+  // One press took it, so the notice of it is the way back.
+  expect(said.map(({ action, message }) => [message, action?.label])).toEqual([
+    ['View “Second” is deleted', 'Undo'],
+  ])
+  said[0]?.action?.run()
+  await wrapper.vm.$nextTick()
+  expect(stored()[PLACE]).toEqual([
+    { name: 'First', state },
+    { name: 'Second', state },
+  ])
 })
 
 describe('the view menu’s grouping and order', () => {

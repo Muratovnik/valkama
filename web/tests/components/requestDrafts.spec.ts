@@ -24,6 +24,7 @@ import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { answered, requestEntry, requestList, twoQuestions } from '../support/inputRequests.ts'
+import { noticesSaid } from '../support/noticesSaid.ts'
 import { present } from '../support/present.ts'
 import { answer, checkedLabels } from '../support/radioAnswers.ts'
 import { asksBeforeLeaving, requestRows, rowTitles, showRow } from '../support/requestsHost.ts'
@@ -48,11 +49,16 @@ const serve = (items: InputRequestEntry[]) =>
 async function open(
   locale: 'en' | 'ru' = 'en',
   more: Partial<InstanceType<typeof RequestsShell>['$props']> = {},
+  provide = {},
 ) {
   const wrapper = mount(RequestsShell, {
     props: { open: true, ...more },
     attachTo: document.body,
-    global: { plugins: [createAppI18n(locale)], stubs: { teleport: true, OpenAction: true } },
+    global: {
+      plugins: [createAppI18n(locale)],
+      provide,
+      stubs: { teleport: true, OpenAction: true },
+    },
   })
   wrappers.push(wrapper)
   await flushPromises()
@@ -93,7 +99,8 @@ describe('a draft whose question is not in the list', () => {
     keep(requestEntry(), { note: 'Only after the backup', answers: { why: 'It is late' } })
     serve([])
     vi.mocked(fetchInputRequest).mockRejectedValue(new InputRequestError('not_found', 404))
-    const wrapper = await open('ru')
+    const { said, provide } = noticesSaid()
+    const wrapper = await open('ru', {}, provide)
     const notice = wrapper.get('[data-lost-draft]')
     expect(notice.text()).toContain('Вопроса больше нет')
     expect(notice.text()).toContain('Only after the backup')
@@ -112,6 +119,11 @@ describe('a draft whose question is not in the list', () => {
     expect(wrapper.find('[data-lost-draft]').exists()).toBe(false)
     expect(asksBeforeLeaving()).toBe(false)
     expect(document.activeElement).not.toBe(document.body)
+    // The press took the only copy of the words: the notice of it brings them back.
+    said[0]?.action?.run()
+    await flushPromises()
+    expect(wrapper.get('[data-lost-draft]').text()).toContain('Only after the backup')
+    expect(asksBeforeLeaving()).toBe(true)
   })
 
   it('is kept over a failed read, and its question is asked for at the next one', async () => {

@@ -11,7 +11,7 @@ export const refusalGuardMessages = {
     checklist: 'Some conditions are still open.',
     checks: 'The recorded checks of the conditions must be run again or skipped with a reason.',
     previous_holder: 'A former holder ticked some conditions: tick them again to confirm them.',
-    executor: 'The work has no executor.',
+    executor: 'Nobody has taken the work yet: take it yourself, or an agent will take it.',
     blocker: 'Moving to Blocked requires an external reason.',
     transition: 'The workflow has no such transition.',
     settled: 'Nothing holds this move any more. Try it again.',
@@ -34,7 +34,7 @@ export const refusalGuardMessages = {
     checks: 'Проверки условий нужно запустить заново или указать, почему они пропущены.',
     previous_holder:
       'Часть условий отметил прежний исполнитель: отметьте их ещё раз, чтобы подтвердить.',
-    executor: 'У работы нет исполнителя.',
+    executor: 'У работы нет исполнителя: возьмите её на себя, или её возьмёт агент.',
     blocker: 'Для перехода в блокировку нужна внешняя причина.',
     transition: 'Процесс не допускает такой переход.',
     settled: 'Переводу больше ничего не мешает. Повторите его.',

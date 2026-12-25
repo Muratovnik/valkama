@@ -13,7 +13,7 @@ import type { SayNotice } from '@/shared/lib/notice.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
-/** `say` is the shell's own way of saying (`useOpenNotice`), which each menu's widget is handed. */
+/** `say` is the shell's own way of saying (`useNotice`), which each menu's widget is handed. */
 export function useWorkPin(reference: () => string, say: SayNotice) {
   const { t } = useI18n()
   const store = useLiveWorkStore()

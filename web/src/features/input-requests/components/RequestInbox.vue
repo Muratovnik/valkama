@@ -43,6 +43,7 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useSpaceNames } from '@/shared/lib/spaceNames.ts'
+import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import ResultNotice from '@/shared/ui/ResultNotice.vue'
@@ -70,6 +71,7 @@ const emit = defineEmits<{
   'select': [target: PlanningTarget]
 }>()
 const { t } = useI18n()
+const sayUndoable = useUndoNotice()
 const RequestList = requestListView.component
 const inbox = props.inbox
 const root = ref<HTMLElement | null>(null)
@@ -170,7 +172,7 @@ function narrowTo(scope: QuestionScope | null) {
   void keepFocus()
 }
 function dropDraft(key: string) {
-  inbox.drop(key)
+  sayUndoable(t('requests.hub.draftDropped'), inbox.drop(key))
   void keepFocus()
 }
 function everyKind() {

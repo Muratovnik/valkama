@@ -16,7 +16,6 @@ import { LINK_VERBS } from '@/widgets/work-item-graph/composables/useGraphLinkPi
 import type { LinkVerb } from '@/widgets/work-item-graph/composables/useGraphLinkPick.ts'
 import type { ChainHolder } from '@/widgets/work-item-graph/utils/chainHolders.ts'
 
-import { useOpenNotice } from '@/features/session-open/openNotice.ts'
 import { useWorkPin } from '@/features/work-item-pin/useWorkPin.ts'
 
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
@@ -24,6 +23,7 @@ import { useWorkItemCopy } from '@/entities/work-item/composables/useWorkItemCop
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import { useNotice } from '@/shared/lib/notice.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import type { MenuAction, MenuEntry, MenuPlace } from '@/shared/ui/menuEntries.ts'
@@ -50,7 +50,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const stateName = useStandingName()
-const say = useOpenNotice()
+const say = useNotice()
 
 const reference = computed(() => props.item.reference)
 const copy = useWorkItemCopy(

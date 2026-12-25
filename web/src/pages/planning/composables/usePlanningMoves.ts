@@ -20,8 +20,8 @@ interface MoveOptions {
   model: Ref<PlanningReadModel | null>
   /** The store and space owning the visible board, even when two stores use the same key. */
   space: Ref<string>
-  /** Why a move did not go through, in the reader's language. */
-  failure: (error: unknown) => string
+  /** Which move did not go through and why, in the reader's language. */
+  failure: (error: unknown, move: BoardMove) => string
   /** Tell the operator why a move was refused. */
   notice: (message: string) => void
   /** Read the space again; resolves once the read has landed or failed. */
@@ -104,7 +104,7 @@ export function usePlanningMoves(options: MoveOptions) {
     } catch (error) {
       if (!pending.value.includes(move)) return
       refused = true
-      options.notice(options.failure(error))
+      options.notice(options.failure(error, move))
     }
   }
 

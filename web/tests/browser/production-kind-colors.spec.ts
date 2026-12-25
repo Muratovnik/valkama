@@ -289,6 +289,9 @@ test('a row resets to its default, every row resets at once, and a poor colour i
   expect(
     await page.evaluate(() => document.documentElement.style.getPropertyValue('--color-kind-task')),
   ).toBe('')
+  // The colours picked by hand went at one press, and come back at one.
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(picker(page, 'Task')).toHaveValue('#102030')
 })
 
 test('a choice from before, or a broken one, reads as the default on the page', async ({

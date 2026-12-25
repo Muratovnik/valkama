@@ -14,10 +14,9 @@ import {
   useGraphLinkPick,
 } from '@/widgets/work-item-graph/composables/useGraphLinkPick.ts'
 
-import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
-
 import { linkWorkItems } from '@/shared/api/planningApi.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { provideNotice } from '@/shared/lib/notice.ts'
 import type { NoticeAction } from '@/shared/lib/notice.ts'
 
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
@@ -52,7 +51,7 @@ function picker() {
   }
   const Host = {
     setup() {
-      provideOpenNotice((message, kind, action) => said.push({ message, kind, action }))
+      provideNotice((message, kind, action) => said.push({ message, kind, action }))
     },
     render: () => h(Field),
   }

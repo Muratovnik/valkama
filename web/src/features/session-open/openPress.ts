@@ -9,13 +9,13 @@ import { inject, provide, ref, shallowRef } from 'vue'
 import type { InjectionKey, Ref, ShallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useOpenNotice } from '@/features/session-open/openNotice.ts'
 import { prepareOpen } from '@/features/session-open/openPlan.ts'
 import type { OpenAction, OpenTarget, Outcome, Refusal } from '@/features/session-open/openPlan.ts'
 import { heardOfSession } from '@/features/session-open/openPreview.ts'
 import { outcomeKind, outcomeWords } from '@/features/session-open/placeWords.ts'
 
 import type { PlanOpens } from '@/shared/api/openPlanModel.ts'
+import { useNotice } from '@/shared/lib/notice.ts'
 
 /** What `OpenPanel` is opened with. */
 export interface OpenPanelState {
@@ -55,7 +55,7 @@ export const useOpenPanel = () => inject(OPEN_PANEL, () => shallowRef(null), tru
  */
 export function useOpenPress(target: () => OpenTarget, name: () => string): OpenPress {
   const { t } = useI18n()
-  const say = useOpenNotice()
+  const say = useNotice()
   const busy = ref(false)
   const panel = useOpenPanel()
 
