@@ -30,6 +30,7 @@ import json
 import sqlite3
 from collections.abc import Collection, Iterable, Mapping
 
+from ..reference_sql import human_id_sql
 from . import calls, standing, watches
 
 #: The tool Valkama's own call that puts a blocked task back in the queue is recorded under.
@@ -66,13 +67,20 @@ _HOLDER = (
     " WHERE h.work_item_id = w.work_item_id AND h.id < w.ended_event"
     f" AND h.action IN ({_TAKING}, 'released') ORDER BY h.id DESC LIMIT 1)"
 )
+#: The outcome names the item whose state came, whatever the watch keeps its condition in.
+_OWN_STATE = (
+    "(w.outcome_key = 'came' AND json_extract(w.outcome_values, '$.reference') = "
+    + human_id_sql("p.key", "i.number")
+    + ")"
+)
 #: The blocked tasks nobody claims with an outcome nobody saw, each with the first of them.
 _UNSEEN = (
     "SELECT i.work_item_id, w.watch_id, MIN(w.ended_event) FROM work_items i"  # noqa: S608 - constant text
+    " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
     " JOIN workflow_states s ON s.state_id = i.state_id AND s.category = 'blocked'"
     " JOIN work_item_watches w ON w.work_item_id = i.work_item_id AND w.state = 'fired'"
     " WHERE i.claim_ref = '' AND (?1 IS NULL OR i.planning_space_id = ?1)"
-    " AND NOT (w.condition = 'state' AND w.target_item_id = w.work_item_id)"
+    f" AND {_OWN_STATE} IS NOT 1"
     " AND NOT EXISTS (SELECT 1 FROM work_item_events n WHERE n.work_item_id = i.work_item_id"
     f"  AND n.id > w.ended_event AND n.action IN ({_TAKING}, {_TAKING_A_STEP}, {standing.ENTRIES}))"
     f" AND NOT {_HEARD.format(session='w.session_id')}"
