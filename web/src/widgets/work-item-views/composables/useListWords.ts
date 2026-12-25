@@ -25,6 +25,7 @@ import { laneTitle, PATH_STEP } from '@/widgets/work-item-views/utils/laneTitle.
 import { useMarkWords } from '@/entities/work-item/composables/useMarkWords.ts'
 import { facetMarks } from '@/entities/work-item/utils/facets.ts'
 import type { FacetId } from '@/entities/work-item/utils/facets.ts'
+import { movedAt } from '@/entities/work-item/utils/movedAt.ts'
 import { goalPath } from '@/entities/work-item/utils/workTree.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
@@ -74,7 +75,7 @@ export function useListWords(
         {
           goal: goalPath(item, byId).join(PATH_STEP),
           project: projects() ? projectName(item, groupOf) : '',
-          updated: when(item.updated_at),
+          updated: when(movedAt(item)),
         },
       ]),
     )
