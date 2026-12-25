@@ -6868,11 +6868,13 @@ def _fold(
                 (survivor_id, identity),
             ).rowcount,
             "commits": _move_commits(conn, identity, survivor_id),
-            "watches": _waits_follow(conn, identity, survivor_id, involved),
             "links": _repoint_links(conn, identity, survivor_id, involved, author),
             # A project both name keeps the stronger source (`item_projects.carry`).
             "projects": item_projects.carry(conn, identity, survivor_id),
         }
+        watching = _waits_follow(conn, identity, survivor_id, involved)
+        if watching:
+            moved["watches"] = watching
         # The person's pin follows the work. A survivor pinned already keeps its own
         # pin, from when it was pinned, and the merged item is left with none.
         conn.execute(
@@ -6962,7 +6964,7 @@ def _fold(
 def _waits_follow(
     conn: sqlite3.Connection, identity: str, survivor_id: str, involved: set[str]
 ) -> int:
-    """Have every wait of the merged item go on with its work; how many watches it brought.
+    """Have every wait of the merged item go on with its work; how many watches stood on it.
 
     What was put off until it and what watches a state of it or its silence wait for the
     survivor, and the watches standing on it stand on the survivor. Called before the merged
@@ -7199,7 +7201,11 @@ def stored_link(conn: sqlite3.Connection, source: str, target: str, kind: str) -
 def _counts(moved: dict[str, int]) -> str:
     """`2 steps, 1 comment, 0 refs, 3 commits and 1 link`."""
 
-    parts = [f"{count} {name if count != 1 else name[:-1]}" for name, count in moved.items()]
+    one = {"watches": "watch"}
+    parts = [
+        f"{count} {name if count != 1 else one.get(name, name[:-1])}"
+        for name, count in moved.items()
+    ]
     return f"{', '.join(parts[:-1])} and {parts[-1]}"
 
 

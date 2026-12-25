@@ -398,7 +398,8 @@ class WatchTests(Outside):
                 APPLY, id=self.alpha, summary={"done": "No", "next": "No"}, transition="cancelled"
             )
         self.sweep(NOW)
-        self.assertEqual("cancelled", self.row(watch["watch_id"])["state"])
+        # The person closed it, so the session that set the watch is told.
+        self.assertEqual("expired", self.row(watch["watch_id"])["state"])
 
 
 class FailureTests(Outside):
@@ -568,7 +569,7 @@ class FailureTests(Outside):
         self.released()
         at = NOW + timedelta(hours=6)
         both = condition_checks.due(self.conn, at)
-        self.person("/api/planning/work-item/delete", id=gone)
+        self.agent("delete_work_item", AS_B, id=gone)
         with mock.patch.object(condition_checks, "due", lambda *_args: both):
             self.assertEqual(1, self.check(at))
         self.assertEqual("ready", self.category(kept))

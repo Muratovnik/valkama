@@ -339,7 +339,13 @@ class BulkClosingTests(CloseTestCase):
 
         service.list_work_items(self.conn, space=self.key, limit=None)
 
-        self.assertEqual(1, sum("'released'" in statement for statement in statements))
+        # The statement of the waits of open tasks names a release too, and reads the watches.
+        closings = [
+            statement
+            for statement in statements
+            if "'released'" in statement and "work_item_watches" not in statement
+        ]
+        self.assertEqual(1, len(closings))
 
 
 class SurfaceTests(CloseTestCase):

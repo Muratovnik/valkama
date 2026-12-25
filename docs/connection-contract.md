@@ -5189,7 +5189,7 @@ What moves to the survivor:
   names keeping the strongest source: `named`, then `commits`, then `migrated`.
   `moved.projects` counts the merged item's projects;
 - the waits. The [watches](#watches) waiting on the merged item wait on the survivor;
-  `moved.watches` counts them. A watch for a state of the merged item, or for silence on it,
+  `moved.watches` counts them, absent when there are none. A watch for a state of the merged item, or for silence on it,
   waits for the same of the survivor, and comes with the merge where the survivor stands there
   already. One the survivor would hold for a state of its own ends with the merged item
   instead, and its session hears. What the merged item's waits

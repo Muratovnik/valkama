@@ -194,6 +194,7 @@ class MergeTests(WaitCase):
         self.assertEqual((True, []), self.queued(survivor))
         answer = self.merge(survivor, merged)
         self.assertEqual(1, answer["merged"][0]["moved"]["watches"])
+        self.assertIn("0 projects and 1 watch moved here", answer["comments"][-1]["body"])
         self.assertEqual("waiting", self.row(watch_id)["state"])
         self.assertEqual((False, ["watch"]), self.queued(survivor), "its wait is the task's own")
         self.signalled(survivor)
