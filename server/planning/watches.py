@@ -62,6 +62,7 @@ from . import (
     deferral,
     leases,
     model,
+    participation,
     script_condition,
     wakes,
     watch_scripts,
@@ -262,7 +263,8 @@ def cancellable(conn: sqlite3.Connection, item: sqlite3.Row, watch_id: str) -> s
 
     text = model.text_field(watch_id, "watch_cancel.watch_id", limit=TEXT_LIMIT)
     found = row(conn, text)
-    if str(found["work_item_id"]) != str(item["work_item_id"]):
+    # Its setter knows the item it set it on, which a merge or a conversion may have left.
+    if str(found["work_item_id"]) != str(item["work_item_id"]) and not _set_on(conn, item, text):
         raise WatchRefusedError(
             "watch_not_found", 404, f"no watch {text} on {conditions.reference(conn, item)}"
         )
@@ -275,6 +277,15 @@ def cancellable(conn: sqlite3.Connection, item: sqlite3.Row, watch_id: str) -> s
             "a watch is cancelled by the session that set it, or by the owner",
         )
     return found
+
+
+def _set_on(conn: sqlite3.Connection, item: sqlite3.Row, watch_id: str) -> bool:
+    found = conn.execute(
+        "SELECT 1 FROM work_item_events WHERE work_item_id = ? AND action = 'watch_set'"
+        " AND substr(detail, 1, ?) = ?",
+        (str(item["work_item_id"]), len(watch_id), watch_id),
+    ).fetchone()
+    return found is not None
 
 
 # -- what a write did ----------------------------------------------------------------------
@@ -530,13 +541,38 @@ def follow(conn: sqlite3.Connection, left: str, taken: str) -> int:
     """Have what waits on `left` wait on `taken`, where its work went; how many watches did.
 
     Past `MOST_PER_ITEM` too: the limit is of what is set, and a wait is not dropped by it.
+    A signal sent to `left` still finds its watch there (`conditions.moved_on`).
     """
 
-    return conn.execute(
-        "UPDATE work_item_watches SET work_item_id = ? WHERE work_item_id = ?"
-        " AND state = 'waiting'",
-        (taken, left),
-    ).rowcount
+    moving = [watch for watch in _waiting(conn) if watch["work_item_id"] == left]
+    conn.executemany(
+        "UPDATE work_item_watches SET work_item_id = ?, params = ? WHERE watch_id = ?",
+        [
+            (
+                taken,
+                model.dumps(conditions.moved_on(str(watch["condition"]), params(watch), left)),
+                str(watch["watch_id"]),
+            )
+            for watch in moving
+        ],
+    )
+    return len(moving)
+
+
+def left_work(conn: sqlite3.Connection, left: str, taken: str) -> int:
+    """Have the watches of the work that went from `left`, now a goal or stage, to the new task
+    `taken` wait there; how many did. One that waited for a state of its own item, or for
+    silence on it, meant that work and waits for the same of `taken`; anybody else's stays
+    with `left`."""
+
+    for watch in _waiting(conn):
+        waits_for = params(watch)
+        if watch["work_item_id"] == left and waits_for.get("item") == left:
+            conn.execute(
+                "UPDATE work_item_watches SET params = ? WHERE watch_id = ?",
+                (model.dumps({**waits_for, "item": taken}), str(watch["watch_id"])),
+            )
+    return follow(conn, left, taken)
 
 
 def repoint(conn: sqlite3.Connection, merged: str, survivor: str) -> list[Due | Unread]:
@@ -574,14 +610,65 @@ def repoint(conn: sqlite3.Connection, merged: str, survivor: str) -> list[Due | 
 
 
 def of_others(conn: sqlite3.Connection, work_item_id: str) -> list[sqlite3.Row]:
-    """The watches waiting on the item that another session than the caller's set."""
+    """The watches waiting on the item that another session than the caller's set and may
+    still hear of: one whose session ended waits for nobody."""
 
-    session = calls.confirmed_session()
-    return [
+    caller = calls.confirmed_session()
+    others = [
         watch
         for watch in _waiting(conn)
-        if watch["work_item_id"] == work_item_id and watch["session_id"] != session
+        if watch["work_item_id"] == work_item_id and watch["session_id"] != caller
     ]
+    settings = participation.load(conn) if others else None
+    return [
+        watch
+        for watch in others
+        if settings is not None
+        and leases.session_live(
+            conn.execute("SELECT * FROM sessions WHERE id = ?", (watch["session_id"],)).fetchone(),
+            settings=settings,
+        )
+    ]
+
+
+#: Where a watch whose own item goes ends, so that its setter hears: the goal or stage over
+#: that item, else what the session itself holds or wrote to last, else any item. Closed work
+#: is taken before open among the last, and never a blocked or put-off task, which an
+#: outcome nobody saw would give back.
+_HOME = (
+    "SELECT i.work_item_id FROM work_items i"  # noqa: S608 - constant text
+    " JOIN workflow_states s ON s.state_id = i.state_id"
+    " LEFT JOIN execution_events c ON c.id = i.claim_call_id AND i.claim_ref != ''"
+    " LEFT JOIN (SELECT work_item_id, MAX(id) AS last FROM execution_events"
+    f"  WHERE session_id = ?1 AND kind = '{calls.KIND}' GROUP BY work_item_id) o"
+    "  ON o.work_item_id = i.work_item_id"
+    " WHERE i.work_item_id != ?2 AND s.category NOT IN ('blocked', 'deferred')"
+    " ORDER BY i.work_item_id IS ?3 DESC, c.session_id IS ?1 DESC, o.last IS NULL, o.last DESC,"
+    "  s.is_terminal DESC, i.updated_at DESC, i.work_item_id LIMIT 1"
+)
+
+
+def leave_deleted(conn: sqlite3.Connection, item: sqlite3.Row) -> list[Due]:
+    """The watches other live sessions have on an item about to be deleted, to end as expired:
+    each moved to an item that stays, whose history then tells the session. The rest go with
+    the item, and so does all of them where the store holds no other."""
+
+    found = []
+    gone = conditions.reference(conn, item)
+    outcome = composed.outcome(
+        "item_deleted", f"the item it stood on, {gone}, was deleted", reference=gone
+    )
+    for watch in of_others(conn, str(item["work_item_id"])):
+        home = conn.execute(
+            _HOME, (watch["session_id"], str(item["work_item_id"]), item["parent_id"])
+        ).fetchone()
+        if home is not None:
+            conn.execute(
+                "UPDATE work_item_watches SET work_item_id = ? WHERE watch_id = ?",
+                (home[0], watch["watch_id"]),
+            )
+            found.append(Due(row(conn, str(watch["watch_id"])), "expired", outcome))
+    return found
 
 
 def checked(watch: sqlite3.Row) -> deferral.Checked:
@@ -650,16 +737,17 @@ def _swept(conn: sqlite3.Connection, watch: sqlite3.Row, now: datetime) -> Due |
 
 
 def signalled(conn: sqlite3.Connection, item: sqlite3.Row, name: str) -> list[sqlite3.Row]:
-    """The waiting watches on `item` that wait for the signal `name`
-    (`conditions.signal_name`)."""
+    """The waiting watches that wait for the signal `name` (`conditions.signal_name`) sent to
+    `item`: those on it, and those it left with its work."""
 
+    sent_to = str(item["work_item_id"])
     return [
         watch
         for watch in _waiting(conn)
-        if watch["work_item_id"] == item["work_item_id"]
-        and watch["condition"] == "signal"
-        and _kind(watch) is not None
-        and params(watch)["signal"] == name
+        if _kind(watch) is not None
+        and conditions.expects(
+            str(watch["condition"]), params(watch), str(watch["work_item_id"]), name, sent_to
+        )
     ]
 
 

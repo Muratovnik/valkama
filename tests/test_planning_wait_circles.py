@@ -12,10 +12,11 @@ from __future__ import annotations
 import contextlib
 import time
 from collections.abc import Callable
+from functools import partial
 from unittest import mock
 
-from server.planning import service, wait_circles
-from tests.test_planning_closing import APPLY, AS_A, AS_B
+from server.planning import service, wait_circles, watches
+from tests.test_planning_closing import APPLY, AS_A, AS_B, MERGE
 from tests.test_planning_deferral import CAME, WHY, Deferral
 
 CLAIM = "/api/planning/work-item/claim"
@@ -181,6 +182,97 @@ class SweptTests(Circles):
         self.assertEqual({}, self.sweep())
         self.person(APPLY, id=self.b, transition={"state": "ready", "acceptance": "assignment"})
         self.assertEqual(1, self.sweep(CAME)["circles"])
+
+
+class WatchedTests(Circles):
+    """A watch of whoever holds the task, or let it go, keeps the task out of the queue, so a
+    state it waits for that the task itself holds back never comes."""
+
+    def watch(self, meta: object, reference: str, other: str, state: str = "completed") -> str:
+        answer = self.agent(
+            "apply_work_item_changes",
+            meta,
+            id=reference,
+            watch={"on": "state", "item": other, "state": state},
+        )
+        return str(answer["applied"]["watch"]["watch_id"])
+
+    def take(self, meta: object, reference: str) -> None:
+        self.agent("claim_work_item", meta, id=reference)
+
+    def let_go(self, meta: object, reference: str) -> None:
+        self.agent("claim_work_item", meta, id=reference, release=True)
+
+    def ready(self) -> list[str]:
+        return [
+            str(one["reference"])
+            for one in service.list_work_items(self.conn, space="MAIN")
+            if one["workable"]
+        ]
+
+    def test_a_watch_that_would_close_one_is_refused(self) -> None:
+        self.take(AS_A, self.a)
+        self.take(AS_B, self.b)
+        with self.subTest("the task it waits for is blocked by its own"):
+            self.blocks(self.a, self.c)
+            self.assert_refused(lambda: self.watch(AS_A, self.a, self.c), self.a, self.c)
+            self.assert_refused(lambda: self.watch(AS_A, self.a, self.c, "review"))
+        with self.subTest("two that wait for each other"):
+            self.watch(AS_A, self.a, self.b)
+            self.assert_refused(lambda: self.watch(AS_B, self.b, self.a), self.a, self.b)
+        with self.subTest("the close of its own goal"):
+            under = self.made("under", parent=self.goal)
+            self.take(AS_B, under)
+            for state in ("awaiting_confirmation", "completed"):
+                self.assert_refused(partial(self.watch, AS_B, under, self.goal, state))
+        with self.subTest("the return of what is put off until it"):
+            off = self.made("off")
+            self.defer(off, until=self.b)
+            self.assert_refused(lambda: self.watch(AS_B, self.b, off, "ready"))
+
+    def test_what_holds_nothing_back_is_waited_for(self) -> None:
+        self.take(AS_A, self.a)
+        self.blocks(self.a, self.b)
+        self.watch(AS_B, self.a, self.b)
+        self.take(AS_B, self.c)
+        self.blocks(self.c, self.b)
+        self.take(AS_B, self.b)
+        self.watch(AS_A, self.a, self.b, "review")
+        self.watch(AS_A, self.a, self.a, "review")
+        self.watch(AS_A, self.a, self.c)
+        self.assertEqual({}, self.sweep(), "a neighbour's watch is no wait of the task")
+
+    def test_one_that_arose_otherwise_loses_its_watch_and_its_setter_hears(self) -> None:
+        self.take(AS_A, self.a)
+        set_ = self.watch(AS_A, self.a, self.b)
+        self.blocks(self.a, self.b)
+        self.let_go(AS_A, self.a)
+        self.assertNotIn(self.a, self.ready())
+        self.assertEqual(1, self.sweep()["circles"])
+        kept = watches.row(self.conn, set_)
+        self.assertEqual(("expired", "circle"), (kept["state"], kept["outcome_key"]))
+        self.assertIn(
+            f"the work on {self.a} waits, by a watch, for a state of {self.b}", kept["outcome"]
+        )
+        self.assertEqual([self.a], service.get_work_item(self.conn, self.b)["waits_for"])
+        self.assertEqual("ready", self.category(self.a))
+        self.assertNotIn("circles", self.sweep())
+
+    def test_a_move_and_a_merge_leave_it_to_the_sweep(self) -> None:
+        with self.subTest("moved under the goal it waits for"):
+            self.take(AS_A, self.a)
+            moved = self.watch(AS_A, self.a, self.goal)
+            self.move(self.a, self.goal)
+            self.assertEqual(1, self.sweep()["circles"])
+            self.assertEqual("circle", watches.row(self.conn, moved)["outcome_key"])
+        with self.subTest("merged into what blocks the one it waits for"):
+            self.take(AS_B, self.b)
+            merged = self.watch(AS_B, self.b, self.c)
+            blocker = self.made("blocker")
+            self.blocks(blocker, self.c)
+            self.person(MERGE, id=blocker, items=[self.b], force=True)
+            self.assertEqual(1, self.sweep()["circles"])
+            self.assertEqual("circle", watches.row(self.conn, merged)["outcome_key"])
 
 
 class CostTests(Circles):
