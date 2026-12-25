@@ -377,12 +377,13 @@ onBeforeUnmount(() => {
 }
 
 /* One line of facts, the first of them first: one that does not fit goes to a second line out of
-   sight, whole, rather than being cut to a letter. The row's menu and its sentence keep them. */
+   sight, whole, rather than being cut to a letter. The gap before that line is the height of this
+   one: with none its words showed their tops here. The row's menu and its sentence keep them. */
 .row-line {
   display: flex;
   flex-wrap: wrap;
   grid-area: 2 / 2;
-  gap: 0 var(--space-2);
+  gap: var(--space-5) var(--space-2);
   align-items: center;
   min-width: 0;
   block-size: var(--space-5);
