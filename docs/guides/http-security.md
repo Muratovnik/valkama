@@ -102,7 +102,10 @@ tool that takes none carries what it was about instead: a file's path from the
 session's folder, the words looked for or an address without its query. Commands,
 other arguments and output are read only when the call is opened. With
 `replies=1` the answer lists where the person spoke in the whole journal, with
-the opening of each message and of the answer to it. The existing transcript
+the opening of each message and of the answer to it. With `find=<words>` it
+lists which messages of the person and of the agent hold the words, each by a
+cursor and without its text. Tool output is not searched, and neither the
+words nor the matches are kept. The existing transcript
 archive and its retention policy are separate. Visible messages and tool output
 are private, untrusted text and can still include secrets. Same-origin checks do
 not protect against another process running as the same operating system user.

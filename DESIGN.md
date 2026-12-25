@@ -2326,7 +2326,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   as it does from a searchable choice list and from a panel an `InfoTip` pins open
   (`leaveByTab`). An entry that opens a dialog, «Save view…», opens it from there in the
   same moment, and the dialog gives focus back to the trigger as it closes. It holds actions, settings that show a check while on, and a choice of
-  a few values under a caption, each a row of the control height, and floats over a card or a
+  a few values under a caption, which a menu of that choice alone leaves to its button, each a row of the control height, and floats over a card or a
   dialog as a choice list does. A stray press reaches neither the trigger nor an entry. A
   menu does things to what it stands beside; picking the value a field holds is
   `ChoiceSelect`'s. A menu asked for at a place, by the right button, has no trigger: it
@@ -2506,7 +2506,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   One text looks the same in a card, a conversation, a question and a file. The room
   between its blocks is four tokens: 12px between blocks (`--space-text-block`), 20 before
   a heading and 8 after it (`--space-text-heading`, `--space-text-headed`), 4 between the
-  items of a list (`--space-text-item`). A conversation once kept words whole in its tables
+  items of a list (`--space-text-item`). A paragraph bold from end to end with text after it
+  is a heading written without its mark, so it has a heading's room and stays a paragraph. A conversation once kept words whole in its tables
   and a card did not, a file had headings of three sizes, and a recommendation, a closing
   report and an unsent answer stood as raw paragraphs with their asterisks showing. So a
   text is drawn by `RichText` or, held to some lines, by `CollapsibleText` over it, with no
@@ -4122,9 +4123,13 @@ signatures and ten times, three lines each. In a card too narrow for two columns
 name stands over the words. A line the service writes for itself is said in words: whose claim
 ended and why, how many conditions a list holds and which were reworded, a commit by its subject,
 the checks a write was carried past, who asked for a move; one of a shape nobody knows is shown
-as recorded, and the search reads both. The controls that narrow the history are one line with no
-captions, each saying itself: the search, then the kind of record and the author where there are
-two to tell apart. An event's number is drawn while it is what the search asks by, which is how a
+as recorded, and the search reads both. An event the service named in its own English, «released»,
+«claim idle», «lease expired», stands as a sentence of the reader's language. An agent is signed by
+its conversation's name wherever a record names it: the line, a holder in the words, a hindrance, an
+attached reference, a list's answer; what Valkama did by itself is signed «Valkama». The controls that
+narrow the history are one line with no captions, each saying itself: the search, then the kind of
+record and the author where there are two to tell apart. The authors are listed and searched by those
+same names, and two subagents of one conversation are one author. An event's number is drawn while it is what the search asks by, which is how a
 change shown in the discussion leads to its line.
 **A refusal in the reader's language.** Wherever a write or a read is refused, the place says why
 in the reader's language, by the guard, the code or the phrase the server gives (`writeFailure`).
@@ -5303,6 +5308,16 @@ Down the left side of the column stands a mark for each message of the person's 
 conversation, loaded or not, from the second on, lit while its turn is on screen. Pointing at a
 mark or walking to it with the arrows shows how the message begins and how the answer to it
 does, and a press goes there. A panel with less than 48px beside the column has no marks.
+
+**The find of a conversation.** The browser's find reached only the loaded part, so a word said an
+hour earlier was «0 of 0». Ctrl+F (⌘F) in a conversation, or the glass in its head, opens a bar of
+its own over the top end corner, the same bar as the list's (`FindBar`), with the same keys, count,
+marks and rules of comparing letters. The server looks through every message of the person and the
+agent, loaded or not, in the words the page prints; what tools ran and printed is left out, since a
+word of the talk drowned in it. The count is of messages. A conversation is read from its end, so the
+first match is the nearest above what is on screen and Enter goes up, Shift+Enter down, round past
+either end. A match the page does not hold opens the conversation at that message; one inside a
+folded message opens it, and it stays open. A failed search says so in the bar and a step asks again.
 
 Only a unique call and result with the same full pair id across the loaded
 pages can supply each other's information. A missing or ambiguous match leaves
