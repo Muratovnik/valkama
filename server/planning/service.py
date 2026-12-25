@@ -4327,9 +4327,9 @@ def _estimate_asked(
     if not calls.from_agent() or not settings.on(row["planning_space_id"], "estimate_required"):
         return
     raise model.WorkflowGuardError(
-        f"[estimate] {read_model.reference(conn, row)} is not taken: name estimate_minutes, the"
-        " agent minutes left from now until it closes, or for a step until it is ticked,"
-        f" subagents included.{_minutes_taken(conn)} Repeat the same call with"
+        f"[estimate] {read_model.reference(conn, row)} is taken only with an estimate: name"
+        " estimate_minutes, the agent minutes left from now until it closes, or for a step until"
+        f" it is ticked, subagents included.{_minutes_taken(conn)} Repeat the same call with"
         f' "estimate_minutes": <{named_estimates.LEAST}-{named_estimates.MOST}>.'
     )
 

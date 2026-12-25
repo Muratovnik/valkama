@@ -704,7 +704,8 @@ session's own `claim_work_item` there (`planning/launchable.py`): a refusal come
 the claim's first write, and a claim that would hold ends at that write. So the hook
 refuses what the claim refuses and nothing else: work the owner has not decided on or that
 waits for the owner's word, a task in review or closed, one another session holds. What
-the session or any agent of it holds may be handed on. The check knows a session by the
+the session or any agent of it holds may be handed on. An estimate the owner requires stops no
+launch: the worker names it as it claims. The check knows a session by the
 calls [the call pair](#the-call-pair) proved, so register the two together.
 
 **Which tasks a packet hands over.** Packets name most numbers for reference only.

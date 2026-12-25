@@ -129,6 +129,17 @@ class AllowedTests(LaunchHarness):
                 # The control: to another session the same launch is refused.
                 self.assertIsNotNone(self.launch(f"Valkama: {task}", session_id="session-b"))
 
+    def test_an_estimate_the_owner_requires_is_the_workers_to_name(self) -> None:
+        with calls.bind(calls.browser(), "participation"):
+            participation.write_value(self.conn, None, "estimate_required", "on")
+        task, taken = self.ready(), self.ready()
+        self.tool("claim_work_item", by=OTHER, id=taken, estimate_minutes=20)
+        self.assertIsNone(self.launch(f"Valkama: {task}"))
+        self.denied(f"Valkama: {taken}", taken, "session session-b")
+        # The control: the claim itself is refused without one.
+        with self.assertRaisesRegex(model.WorkflowGuardError, r"\[estimate\]"):
+            self.tool("claim_work_item", id=task)
+
     def test_a_number_named_for_reference_is_not_the_packets_task(self) -> None:
         task, closed = self.ready(), self.ready()
         self.tool("claim_work_item", by=OTHER, id=closed)
