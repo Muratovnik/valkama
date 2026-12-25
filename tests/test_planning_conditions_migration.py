@@ -79,6 +79,19 @@ PUT_OFF: dict[int, tuple[Events, str | None]] = {
     # Never accepted.
     19: ((("created", "triage"),), None),
 }
+#: Tasks put off on the other conditions, never accepted, each with every column of its row but
+#: the item and the reason. No two numbers of a row are equal, so none passes for another.
+OTHER_CONDITIONS: dict[int, dict[str, object]] = {
+    21: {"until_at": DAY, "until_comments": 3, "comments_after": 7, "call_id": 101},
+    22: {"until_item_id": "i2", "call_id": 102},
+    # Its day came and the owner was asked: it waits for the answer.
+    23: {"until_at": AT, "call_id": 103, "reached_at": "2030-03-04T11:30:00Z"},
+}
+#: The columns a put-off had at schema 36, none of which the step may touch.
+PUT_OFF_KEPT = (
+    "work_item_id, until_at, until_item_id, until_comments, comments_after, reason, call_id,"
+    " since, reached_at"
+)
 #: What the conditions of the watches must read as parameters, by watch.
 PARAMS = {
     "state": {"item": "i2", "state": "review"},
@@ -154,6 +167,32 @@ def _seed_items(conn: sqlite3.Connection) -> None:
     for action, detail in (("created", "triage"), ("opened", ""), ("transitioned", "deferred")):
         conn.execute(event, ("i20", action, detail, AT))
     conn.execute(put_off, ("i20", DAY, AT))
+    conn.executemany(
+        "INSERT INTO execution_events(id, event_uid, kind, identity_state, identity_source)"
+        " VALUES(?1, 'call-' || ?1, 'write', 'confirmed', 'claude-hook')",
+        [(call,) for call in (101, 102, 103, 104, 105)],
+    )
+    for number, columns in OTHER_CONDITIONS.items():
+        identity = f"i{number}"
+        conn.execute(item, (identity, number, "deferred", "task", identity, None, None, None))
+        for action, detail in (("created", "triage"), ("transitioned", "deferred: later")):
+            conn.execute(event, (identity, action, detail, AT))
+        conn.execute(
+            "INSERT INTO work_item_deferrals(work_item_id, until_at, until_item_id, until_comments,"
+            " comments_after, reason, call_id, since, reached_at) VALUES(:item, :until_at,"
+            " :until_item_id, :until_comments, :comments_after, 'news', :call_id, :since,"
+            " :reached_at)",
+            {
+                "until_at": None,
+                "until_item_id": None,
+                "until_comments": None,
+                "comments_after": None,
+                "reached_at": None,
+                **columns,
+                "item": identity,
+                "since": "2030-03-04T10:30:00Z",
+            },
+        )
 
 
 def _seed_watches(conn: sqlite3.Connection) -> None:
@@ -165,6 +204,7 @@ def _seed_watches(conn: sqlite3.Connection) -> None:
     conn.execute(ask, ("q-open", "Which?", AT, "pending", None, None))
     conn.execute(ask, ("q-asked", "May it run other.py?", AT, "pending", "script_asked", "{}"))
     conn.execute(ask, ("q-said", "May it run check.py?", AT, "answered", "script_asked", "{}"))
+    conn.execute("UPDATE work_item_requests SET revision = 4 WHERE request_id = 'q-asked'")
     text = json.dumps({"argv": ["python", "C:/work/check.py", "--fast"], "cwd": "C:/work"})
     other = json.dumps({"argv": ["python", "C:/work/other.py"], "cwd": "C:/work"})
     conn.executemany(
@@ -175,11 +215,11 @@ def _seed_watches(conn: sqlite3.Connection) -> None:
     insert = (
         "INSERT INTO work_item_watches(watch_id, work_item_id, condition, target_item_id,"
         " target_state, request_id, quiet_days, at, at_source, signal, script_hash, action, wakes,"
-        " session_id, agent_id, since, expires_at, state, ended_at, outcome, note, outcome_key,"
-        " outcome_values) VALUES(:watch_id, 'i1', :condition, :target_item_id, :target_state,"
+        " session_id, agent_id, set_call, since, expires_at, state, ended_at, ended_call,"
+        " ended_event, outcome, note, outcome_key, outcome_values) VALUES(:watch_id, 'i1', :condition, :target_item_id, :target_state,"
         " :request_id, :quiet_days, :at, :at_source, :signal, :script_hash, :action, :wakes, 's',"
-        " :agent_id, :since, :expires_at, :state, :ended_at, :outcome, :note, :outcome_key,"
-        " :outcome_values)"
+        " :agent_id, :set_call, :since, :expires_at, :state, :ended_at, :ended_call,"
+        " :ended_event, :outcome, :note, :outcome_key, :outcome_values)"
     )
     blank = dict.fromkeys(
         [
@@ -192,7 +232,10 @@ def _seed_watches(conn: sqlite3.Connection) -> None:
             "signal",
             "script_hash",
             "agent_id",
+            "set_call",
             "ended_at",
+            "ended_call",
+            "ended_event",
             "outcome",
             "note",
             "outcome_key",
@@ -213,7 +256,8 @@ def _seed_watches(conn: sqlite3.Connection) -> None:
         {"watch_id": "quota", "condition": "moment", "at": DAY, "at_source": "quota"},
         {"watch_id": "signal", "condition": "signal", "signal": "built"},
         {**ended, "watch_id": "ended", "condition": "signal", "signal": "gone", "state": "expired",
-         "outcome_key": "ran_out", "outcome_values": "{}"},
+         "outcome_key": "ran_out", "outcome_values": "{}", "set_call": 104, "ended_call": 105,
+         "ended_event": 5},
         {"watch_id": "script-waits", **script},
         {**ended, "watch_id": "script-came", **script, "outcome_key": "script",
          "outcome_values": '{"did":null}'},
@@ -254,6 +298,14 @@ class ConditionsMigrationTests(unittest.TestCase):
     def rows(self, sql: str, path: str | None = None) -> list[tuple]:
         with store.read_only(path or self.path) as conn:
             return [tuple(row) for row in conn.execute(sql)]
+
+    def by_id(self, sql: str) -> dict[str, dict[str, object]]:
+        """Whole rows by their first column, each value by its column's name."""
+
+        with store.read_only(self.path) as conn:
+            found = conn.execute(sql)
+            names = [column[0] for column in found.description]
+            return {str(row[0]): dict(zip(names, row, strict=True)) for row in found}
 
     def test_every_watch_keeps_its_row_and_its_condition_as_parameters(self) -> None:
         kept = f"SELECT {KEPT} FROM work_item_watches ORDER BY rowid"
@@ -304,6 +356,7 @@ class ConditionsMigrationTests(unittest.TestCase):
 
     def test_the_approvals_go_and_what_was_said_of_them_stays_as_text(self) -> None:
         events = self.rows("SELECT * FROM work_item_events ORDER BY id")
+        questions = self.by_id("SELECT * FROM work_item_requests ORDER BY request_id")
 
         store.migrate_release_3_2(self.path)
 
@@ -311,29 +364,41 @@ class ConditionsMigrationTests(unittest.TestCase):
             [("watch_runner",)],
             self.rows("SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'watch_*'"),
         )
+        now = self.by_id("SELECT * FROM work_item_requests ORDER BY request_id")
+        self.assertTrue(now["q-asked"].pop("resolved_at"), "when it was withdrawn")
+        del questions["q-asked"]["resolved_at"]
+        no_key = {"prompt_key": None, "prompt_values": None}
         self.assertEqual(
-            [
-                ("q-asked", "expired", "withdrawn", "May it run other.py?", None),
-                ("q-open", "pending", None, "Which?", None),
-                ("q-said", "answered", None, "May it run check.py?", None),
-            ],
-            self.rows(
-                "SELECT request_id, status, expired_reason, prompt, prompt_key"
-                " FROM work_item_requests ORDER BY request_id"
-            ),
+            {
+                "q-asked": {
+                    **questions["q-asked"],
+                    **no_key,
+                    "status": "expired",
+                    "expired_reason": "withdrawn",
+                    "revision": 5,
+                },
+                "q-open": questions["q-open"],
+                "q-said": {**questions["q-said"], **no_key},
+            },
+            now,
         )
         self.assertEqual(
-            [("ended", "ran_out"), ("script-came", "script"), ("script-revoked", None)],
+            [
+                ("ended", "ran_out", "{}"),
+                ("script-came", "script", '{"did":null}'),
+                ("script-revoked", None, None),
+            ],
             self.rows(
-                "SELECT watch_id, outcome_key FROM work_item_watches WHERE state <> 'waiting'"
-                " ORDER BY watch_id"
+                "SELECT watch_id, outcome_key, outcome_values FROM work_item_watches"
+                " WHERE state <> 'waiting' ORDER BY watch_id"
             ),
         )
         self.assertEqual(events, self.rows("SELECT * FROM work_item_events ORDER BY id"))
 
     def test_put_off_work_keeps_the_acceptance_it_had_and_no_act_of_its_own(self) -> None:
-        old = "SELECT work_item_id, until_at, reason, since, reached_at FROM work_item_deferrals"
+        old = f"SELECT {PUT_OFF_KEPT} FROM work_item_deferrals ORDER BY rowid"
         before = self.rows(old)
+        self.assertEqual(len(PUT_OFF) + 1 + len(OTHER_CONDITIONS), len(before))
 
         report = store.migrate_release_3_2(self.path)
 
@@ -345,7 +410,11 @@ class ConditionsMigrationTests(unittest.TestCase):
             )
         }
         self.assertEqual(
-            {**{f"i{n}": basis for n, (_, basis) in PUT_OFF.items()}, "i20": "migrated"},
+            {
+                **{f"i{n}": basis for n, (_, basis) in PUT_OFF.items()},
+                "i20": "migrated",
+                **{f"i{n}": None for n in OTHER_CONDITIONS},
+            },
             {item: basis for item, (basis, _) in found.items()},
         )
         # The time is the event's that recorded it, or of the first move that needed it.
@@ -360,7 +429,7 @@ class ConditionsMigrationTests(unittest.TestCase):
             ),
         )
         [step] = [step for step in report["steps"] if step["name"] == "conditions"]
-        self.assertEqual({"put_off": 11, "accepted": 8}, step["result"]["put_offs"])
+        self.assertEqual({"put_off": 14, "accepted": 8}, step["result"]["put_offs"])
 
     def test_carried_put_offs_come_back_by_the_rule_they_were_put_off_under(self) -> None:
         """Under goals all accepted the owner is asked and the item stays put off; any other
