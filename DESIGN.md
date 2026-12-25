@@ -2665,8 +2665,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
 - **A reference's card:** `ReferencePreview` owns the one card per window shown
   for a work item's number in free text. When it shows and goes is the hint manager's (Hints):
   half a second after the pointer rests on it, at once while a hint or a card is up or has just
-  gone, at once on Tab. It shows number and state on a line, the title, the holder and the
-  steps. Its number copies itself and the icon beside it copies the item's address, as in a
+  gone, at once on Tab. Each line answers one question: the number and, at its other end, the
+  state; the title; what the item is, a kind and a priority that are news and what it waits on; who
+  holds it and how far its steps are; and under a rule the space it comes from and when it last
+  changed. In one run the marks fell where the width put them, and no two cards read alike. Its number copies itself and the icon beside it copies the item's address, as in a
   card's head and with the head's note; Alt+↓ goes from the reference into the card, whose two
   controls Tab then walks and leaves from the reference, and Tab on the reference passes the card
   by: with the two as stops of every number, they took two of each three presses on the way through
@@ -5018,7 +5020,9 @@ card. Show the other sessions counted by the whole tree in their own group.
 Open a conversation at the newest entries. When it ends with the answer that
 finished a turn and that answer starts above the view, open at the answer's
 first line, and Go to latest leads to its end. A turn still going and an answer
-that fits open at the end. Keep following the end through layout changes until
+that fits open at the end. A page of a conversation can be a few lines of folded calls, so it is
+shown once its log fills the room, or after 1.2 seconds with what there is: page after page
+arriving over the first one pushed the text down in front of the reader. Keep following the end through layout changes until
 the reader scrolls away. Offer Go to latest even on a finished transcript. A
 refresh returns to the place read, the end included.
 
@@ -5035,8 +5039,12 @@ Show the last tool and its description for visible direct children of an active 
 previews are enabled. Once either session ends, keep only what the row already showed.
 Clear those details when previews are disabled. Keep arguments and results behind a deliberate
 action.
-Mark options, strings and operators in a recognised command with their own
-code colours. A command's result has a separate status.
+Code has colours of its own wherever it stands (`CodeText`): a block in a text whose fence names its
+language, a command, a patch and JSON a tool gave back. A name of a field or an option has one, a
+string another, and a keyword, a number and an operator the third; a comment is quiet, and an added
+or a removed line has the colour it has in a commit. A language it does not know stands in one
+colour. JSON written in one line is laid out a member to a line, and copied as it was given. A
+command's result has a separate status.
 
 Opening an item, document or commit from the conversation opens a tab of the workspace, and the
 conversation stays mounted in its own at the place it was read to.
@@ -5347,10 +5355,11 @@ are set at 15/24 (`--font-reading`), as a card's description and a question are.
 
 Who speaks is told by the place: the person's message stands in a bubble at the line's end,
 and what the agent says runs down the column, with no caption; a screen reader is told in words.
-The time stands under what the person said and under the answer that ended a turn, and under
-anything else it comes up with the pointer. A message has what the person wrote and nothing the
+The bubble holds its time, after the last word where the line has room for it. What the agent said has
+no frame to hold a time, and a line of its own under some messages alone broke the step between
+them, so its time comes up with the pointer in the room under it. A message has what the person wrote and nothing the
 client put into it, and a message sent in the middle of a turn stands where it was sent.
-Between two turns there are 32px, between what the agent said and what it did 20, and between
+Between two turns there are 32px, between what the agent said and what it did 24, and between
 two lines of the log 8.
 
 A call and its result are one line, at the call's place, even when other calls stand between
@@ -5361,6 +5370,11 @@ there were stands on the line with a red dot, in the ink of the line: an agent's
 in every other run, and red words on every run said that nothing could be trusted. A call going
 on now, a launch whose agent can be opened and a message are never folded. Expanding a run reads no input or
 output. Hold an opened or focused line in place as results arrive.
+A call's line has four columns: the kind of tool by its glyph, the words, the time it was made and
+the chevron. Set one after another, the words, the tool's name and the time ran together as one
+phrase. How it ended stands before the time where that is out of the ordinary. The name is written
+only for a tool of a server, which has no glyph of its own; the frame of an open call names any, and
+says how long the call took once that is a second or more.
 A call opens to what was run and what it printed in one frame, a line between them, each with
 its own copy button. A shell's command stands behind a `$` that is not copied. Output longer
 than 16 lines or 38% of the window's height scrolls inside the frame. A call the journal keeps
@@ -5395,7 +5409,9 @@ tool, waits for your answer, and the line of state under the conversation says s
 on, before the client's own notice of it comes.
 Show the request and filenames for a recognised attachment list. Keep the original
 message available and show unfamiliar formats in full. An activity indicator follows
-the last entry in a short conversation and stays in view while a long one scrolls.
+the last entry in a short conversation and stays in view while a long one scrolls. Its line keeps its
+height with nothing on it, and Go to latest floats over the middle of the log just above it, so the
+log does not move as either comes and goes.
 It uses the live flag when the turn state is unknown, and says what is being done now only
 once the line of that call is out of sight. A record with pictures in it is read without them,
 however long they make it. How many records could not be read stands at the end of the line of
@@ -6290,26 +6306,36 @@ this browser or app; Notifications, Accounts and quota and Model prices hold tho
 Valkama installation, each on a tab of its own, so none is two screens down. An address from
 when General held them opens the tab they moved to.
 The build defines the available modules. Each group reads label left and control right where there is room. Interface versions
-stay in the API. Installation health puts failed, warning and unknown checks under
+stay in the API. A choice is a row of its own, and one that only refines another stands under it, set
+in: two choices in one row's control column, each under a caption, read as fields of another page.
+
+Diagnostics is the sheet every tab is, under a line that says the verdict, when it was reached and
+checks again. Its groups are Needs attention, Not enabled and then each level of passed checks, and
+its rows are settings' rows: a check's subject stands where a setting's name does and its answer
+where the control does, a dot and a word. Set as «subject — answer» lines in two columns on no
+ground, under headings of three sizes, the page had no edge to read down.
+Failed, warning and unknown checks go under
 Needs attention, and only what has something to do: what mends itself, or a client's new
 record field, stands among the passed checks with its detail. A disabled feature such as quota
-polling belongs under Not enabled. A finding reads across: its title says what is wrong in the
+polling belongs under Not enabled, with no mark by its name. A finding reads across: its title,
+after its mark, says what is wrong in the
 reader's words, the line under it what that costs, and beside them stands the one thing to do;
 where there is no room the thing to do comes under them. That is a press to a setting or a
 command, never both. A command stands on a line of its own under the words, with one button that
-copies it; the words never hold a command of their own. A passed check is its subject and its
-answer in one line, each level's in two columns where there is room.
+copies it, and breaks between its words only; the words never hold a command of their own.
 A setting that mends a finding is one press away under those words: it opens the setting's tab
 with the focus on its control, and a press there leads back and checks again once what was
 changed has held.
-Reference facts and technical details open on request. The model price warning sends the
+Technical details open on request: on what needs attention, and on what is not enabled only where
+the report alone says how to enable it. Reference facts close the sheet. The model price warning sends the
 reader to update the prices, and says the token totals hold the work a price is missing for.
 
-Opening sessions and files shows the opening rule before the fallback for each client
-family. The last-client rule tries the recorded client and uses the fallback when the
+Opening sessions and files gives each client family a row for its opening rule and, set in under
+it, a row for the fallback or for the owner's command, whichever the rule leaves to say. The
+last-client rule tries the recorded client and uses the fallback when the
 client is unknown or unavailable. A fixed client or a custom command explains what
-it changes beside that family. The list omits unsupported and uninstalled clients.
-A chosen client that becomes unavailable stays visible with the consequence beside it.
+it changes in that row's hint. The list omits unsupported and uninstalled clients.
+A chosen client that becomes unavailable stays visible with the consequence in the hint.
 The Windows notifications switch covers every selected event, including launch
 failures and quota warnings. Turning it off keeps the selected events. Its row says that a
 notification comes with the window closed too and what a click on it does: a hint of the switch
