@@ -45,10 +45,11 @@ export function useHeldRow(
     take(held.row)
   }
 
-  useEventListener(page, 'pointerover', ({ pointerType, target }) => {
-    // A finger that has let go points at nothing.
-    const row = pointerType !== 'touch' && target instanceof Element && target.closest('li')
-    take(row || null)
+  // A pointer that has not moved chose no row: one resting where the page opens would scroll it
+  // from its top as the blocks above come in. A finger that has let go points at nothing.
+  useEventListener(page, 'pointermove', ({ pointerType, target }) => {
+    const row = pointerType !== 'touch' && target instanceof Element ? target.closest('li') : null
+    if (row !== (held?.row ?? null)) take(row)
   })
   useEventListener(page, 'pointerleave', () => take(null))
   useEventListener(

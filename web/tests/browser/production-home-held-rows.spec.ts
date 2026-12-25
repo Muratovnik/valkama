@@ -15,6 +15,7 @@ import { outcomeRow } from '../support/outcomes.ts'
 import type { OutcomeRow } from '../support/outcomes.ts'
 import { turnResult } from '../support/turnResult.ts'
 import { installBackend } from './backend.ts'
+import { holdBack } from './heldWrite.ts'
 import { globalScope, now } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { test } from './test.ts'
@@ -238,4 +239,36 @@ test('a question that comes above the list leaves the row under the pointer in p
   await readAgain(page)
   await expect(waiting.getByRole('listitem')).toHaveCount(5)
   expect(Math.abs((await top(row)) - before)).toBeLessThan(1)
+})
+
+test('a page still being read opens at its top, whatever row comes under a resting pointer', async ({
+  page,
+}) => {
+  const { held, release } = holdBack()
+  await page.setViewportSize(WINDOW)
+  await installBackend(page, { course: history(12) })
+  await installQuestions(
+    page,
+    [1, 2, 3, 4].map((n) => asked({ request_id: `22222222-2222-4222-8222-00000000000${n}` })),
+  )
+  // The questions stand above the list and here are read last.
+  await page.route('**/api/modules/planning/requests?*', async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.addInitScript(() => {
+    localStorage.setItem('valkama-home-events', JSON.stringify({ kind: 'course' }))
+  })
+  await page.goto(serializePlatformRoute({ module_id: 'analytics', scope: globalScope }))
+  await page.mouse.move(700, 700)
+  await page.getByRole('button', { name: 'Home', exact: true }).press('Enter')
+  await expect(rows(page)).toHaveCount(7)
+  await expect(events(page).locator('li:hover')).toHaveCount(1)
+  const start = await top(rows(page).first())
+  release()
+  await expect(page.getByRole('region', { name: words.waiting }).getByRole('listitem')).toHaveCount(
+    4,
+  )
+  expect(Math.abs((await top(rows(page).first())) - start)).toBeGreaterThan(1)
+  expect(await scrolled(page)).toBe(0)
 })
