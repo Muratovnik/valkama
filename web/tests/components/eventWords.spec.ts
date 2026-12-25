@@ -232,11 +232,11 @@ describe('a transition in the history', () => {
     ['ru', 'ready: step completed', 'Готово к работе: взятое условие выполнено'],
     ['en', 'ready: steps replaced', 'Ready: the conditions were replaced'],
     ['ru', 'dev: review withdrawn', 'В работе: проверка отозвана'],
-    ['ru', 'cancelled: owner: not needed', 'Отменено: владелец решил, что не нужна'],
+    ['ru', 'cancelled: owner: not needed', 'Отменено: вы решили, что не нужна'],
     [
       'ru',
       'deferred: until 2026-12-01: the owner put it off when asked whether to take it on',
-      'Отложено: до [2026-12-01] — владелец отложил её',
+      'Отложено: до [2026-12-01] — вы отложили её',
     ],
     [
       'ru',
@@ -275,7 +275,9 @@ function said(locale: 'en' | 'ru', action: string, detail: string) {
 describe('a work event in the history', () => {
   it.each([
     ['ru', 'accepted', 'inherited', 'как часть цели'],
-    ['en', 'accepted', 'owner', 'owner'],
+    ['en', 'accepted', 'owner', 'you'],
+    ['ru', 'accepted', 'owner', 'вы'],
+    ['ru', 'accepted', 'owner; as asked by user', 'вы · по вашей просьбе'],
     ['ru', 'accepted', 'label_rule: docs', 'по правилу метки «docs»'],
     ['en', 'accepted', 'label_rule: docs', 'by label rule “docs”'],
     ['ru', 'returned', 'date 2026-12-01', 'наступило [2026-12-01]'],

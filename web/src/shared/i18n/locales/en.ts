@@ -678,6 +678,7 @@ export const en = {
     state: 'State',
     priority: 'Priority',
     previousHolder: 'Held by: {holder}',
+    previousHolderYou: 'Held by: you',
     claim: 'Assign to me',
     release: 'Release',
     takeOver: 'Take over',
@@ -714,8 +715,8 @@ export const en = {
       question: 'Move to “{state}”?',
       submit: 'Move',
       to_check: {
-        label: 'What should the owner check?',
-        missing: 'Enter what the owner should check.',
+        label: 'What needs checking?',
+        missing: 'Say what needs checking.',
       },
       to_fix: {
         label: 'What to fix',

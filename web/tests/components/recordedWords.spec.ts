@@ -35,16 +35,16 @@ describe('the lines of a card’s own bookkeeping', () => {
       'ru',
       'released',
       `session-ended: codex (session ${OTHER})`,
-      'сессия завершилась; держал codex',
+      'сессия завершилась; прежний исполнитель: codex',
     ],
     ['en', 'released', 'lease-expired: codex', 'the claim ran out; it was held by codex'],
     [
       'ru',
       'released',
       `claim-idle: claude (session ${OTHER})`,
-      'сутки никто не работал, задача вернулась в очередь; держал claude',
+      'сутки никто не работал, задача вернулась в очередь; прежний исполнитель: claude',
     ],
-    ['ru', 'released', 'codex', 'держал codex'],
+    ['ru', 'released', 'codex', 'прежний исполнитель: codex'],
     ['en', 'taken_over', `codex (session ${OTHER})`, 'was held by codex'],
     ['ru', 'checklist_replaced', '1', '1 условие'],
     ['ru', 'checklist_replaced', '5, clarified 1, 2', '5 условий · уточнены: 1, 2'],
@@ -58,7 +58,7 @@ describe('the lines of a card’s own bookkeeping', () => {
       'en',
       'checklist_replaced',
       '3, following question 7: two are one change',
-      '3 conditions · by the owner’s answer — two are one change',
+      '3 conditions · by your answer — two are one change',
     ],
     ['ru', 'commit_attached', `alpha ${HASH}`, `\`a1b2c3d4e\` alpha`],
     ['ru', 'commit_attached', `alpha ${NEXT}`, `\`f6e5d4c3b\` feat: export the report`],
@@ -68,12 +68,7 @@ describe('the lines of a card’s own bookkeeping', () => {
       `alpha ${HASH} -> ${NEXT}`,
       '`a1b2c3d4e` → `f6e5d4c3b` feat: export the report',
     ],
-    [
-      'ru',
-      'overridden',
-      'checklist; person_spoke',
-      'есть открытые условия; есть новые слова владельца',
-    ],
+    ['ru', 'overridden', 'checklist; person_spoke', 'есть открытые условия; есть новые ваши слова'],
     ['en', 'overridden', 'checklist; a later check', 'open conditions; a later check'],
     [
       'ru',
@@ -92,7 +87,7 @@ describe('the lines of a card’s own bookkeeping', () => {
     expect(said('ru', 'released', 'codex', { author: 'codex' })).toBe('')
     expect(said('ru', 'released', `codex (session ${SESSION})`, { session: SESSION })).toBe('')
     expect(said('ru', 'released', `codex (session ${OTHER})`, { session: SESSION })).toBe(
-      'держал codex',
+      'прежний исполнитель: codex',
     )
   })
 

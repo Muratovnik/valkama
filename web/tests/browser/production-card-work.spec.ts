@@ -109,7 +109,7 @@ for (const width of [1280, 390]) {
     const drawer = await open(page, width, 'free')
     await page.screenshot(shot(info, `card-free-${width}.png`))
     await expect(drawer.locator('[data-hindrance]')).toHaveText([
-      '2 коммита не в основной ветке · ветка report-draft · держал claude',
+      '2 коммита не в основной ветке · ветка report-draft · прежний исполнитель: claude',
     ])
     await expectNoSilentClipping(page, `the facts at ${width}px`, '.card-facts-block')
     await drawer.getByRole('tab', { name: /Связи/u }).click()

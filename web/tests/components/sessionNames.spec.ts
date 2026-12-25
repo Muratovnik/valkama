@@ -3,6 +3,8 @@
  * question it asked, on the tab of its conversation and on what it wrote in a discussion. Each
  * reads `GET /api/planning/sessions`.
  */
+import { defineComponent } from 'vue'
+
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -15,6 +17,7 @@ import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
 import TurnResults from '@/features/session-open/TurnResults.vue'
 
 import { i18n } from '@/shared/i18n/index.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
 import { requestEntry } from '../support/inputRequests.ts'
@@ -168,4 +171,26 @@ it('signs a move under a comment and a mention on another task, whose signature 
     ]),
   )
   for (const wrapper of signed) wrapper.unmount()
+})
+
+const nothing = () => null
+
+it('names the person at this window «you» wherever a record or a claim is signed by them', () => {
+  const said: string[] = []
+  const Names = defineComponent({
+    setup() {
+      const { holderInLine, holderName, signature } = useSessionNames()
+      said.push(
+        holderName('user'),
+        signature('', '', 'user'),
+        holderInLine('user'),
+        // An agent that signs a name of its own, and one whose conversation signs beside it.
+        holderName('worker'),
+        signature('01a29a4e', '', 'user'),
+      )
+      return nothing
+    },
+  })
+  mount(Names, { global })
+  expect(said).toEqual(['You', 'You', 'you', 'worker', 'user'])
 })

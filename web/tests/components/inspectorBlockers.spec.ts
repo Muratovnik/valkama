@@ -198,10 +198,18 @@ const left = (branches: string[][], total = branches.length): Partial<WorkItem> 
 
 describe('the commits an earlier holder left off the main branch', () => {
   it.each([
-    [[['draft'], ['draft']], 2, '2 коммита не в основной ветке · ветка draft · держал claude'],
-    [[['a', 'b']], 24, '24 коммита не в основной ветке · ветки a, b · держал claude'],
-    [[['a', 'b', 'c']], 1, '1 коммит не в основной ветке · ветки a, b и другие · держал claude'],
-    [[[]], 1, '1 коммит не в основной ветке · держал claude'],
+    [
+      [['draft'], ['draft']],
+      2,
+      '2 коммита не в основной ветке · ветка draft · прежний исполнитель: claude',
+    ],
+    [[['a', 'b']], 24, '24 коммита не в основной ветке · ветки a, b · прежний исполнитель: claude'],
+    [
+      [['a', 'b', 'c']],
+      1,
+      '1 коммит не в основной ветке · ветки a, b и другие · прежний исполнитель: claude',
+    ],
+    [[[]], 1, '1 коммит не в основной ветке · прежний исполнитель: claude'],
   ])('says how many, on which branches %j and who held it', (branches, total, said) => {
     const wrapper = facts(item(left(branches, total)), { locale: 'ru' })
     expect(lineOf(wrapper, 'unmerged')).toEqual([said])
@@ -240,7 +248,7 @@ describe('what a watch brought while nobody took the task', () => {
 
   it('says that the owner answered, on a task whose question held it blocked', () => {
     expect(lines(facts(read(answered), { locale: 'ru' }))).toEqual([
-      ['outcome', 'Условие наступило: владелец ответил на вопрос'],
+      ['outcome', 'Условие наступило: вы ответили на вопрос'],
       ['before', 'До этого была заблокирована: No licence.'],
     ])
   })

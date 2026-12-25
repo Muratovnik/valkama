@@ -68,12 +68,10 @@ const KINDS = [
   { value: 'event', label: 'history.events' },
   { value: 'ref', label: 'history.evidence' },
 ] as const
-/** The person at this window writes as «user», which names nobody to them. */
-const authorName = (author: string) => (author === 'user' ? t('requests.you') : actorName(author))
-const { holderName, signature } = useSessionNames()
+const { holderInLine, signature } = useSessionNames()
 /** Whom an entry reads as made by: the name the feed signs it with. */
 const signed = ({ agent, author, session }: ActivityEntry) =>
-  signature(session, agent, authorName(author))
+  signature(session, agent, actorName(author))
 /** Those who made the entries, each once by that name, by the first entry each signed. */
 const authors = computed(() => {
   const found = new Map<string, ActivityEntry>()
@@ -118,7 +116,7 @@ function detail(entry: ActivityEntry) {
         t,
         questions: props.questions,
         mentions: props.item.mentions,
-        nameHolder: holderName,
+        nameHolder: holderInLine,
         nameState: nameState.value,
         day: putOffDay,
       })
@@ -155,7 +153,7 @@ const groups = computed(() => {
             detail(entry),
             decisionMark(entry),
             signed(entry),
-            authorName(entry.author),
+            actorName(entry.author),
             entry.author,
             entry.detail,
             referenceValue(entry),
@@ -239,7 +237,7 @@ const sourceMessages = {
       <SessionLink
         :session="run.entry.session"
         :agent="run.entry.agent"
-        :fallback="authorName(run.entry.author)"
+        :fallback="actorName(run.entry.author)"
       />
     </p>
     <ol class="feed">

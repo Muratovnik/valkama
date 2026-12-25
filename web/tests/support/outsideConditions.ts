@@ -113,8 +113,8 @@ export const ENDINGS: [OutsideOutcome, string, string][] = [
         did: { key: 'asked', values: {} },
       },
     },
-    `octo/hello#7 was merged: ${PULL}; the owner was asked`,
-    `octo/hello#7 влит: ${PULL}; владельцу задан вопрос`,
+    `octo/hello#7 was merged: ${PULL}; you were asked`,
+    `octo/hello#7 влит: ${PULL}; вам задан вопрос`,
   ],
   [
     {

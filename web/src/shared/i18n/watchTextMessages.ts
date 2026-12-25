@@ -74,14 +74,14 @@ export const watchTextMessages = {
       },
       not_waiting: 'the question no longer waits for an answer; no silence comes',
       cancelled: {
-        owner: 'cancelled by the owner',
+        owner: 'cancelled by you',
         session: 'cancelled by the session that set it',
       },
       item_closed: 'the task it stood on closed',
       item_deleted: 'the task it stood on, {reference}, was deleted',
       owner_answered: {
-        answered: 'the owner answered the question',
-        declined: 'the owner declined the question',
+        answered: 'you answered the question',
+        declined: 'you declined the question',
       },
       block_forgotten:
         'nothing new for {n} day, check the reason | nothing new for {n} days, check the reason',
@@ -96,7 +96,7 @@ export const watchTextMessages = {
       did: '{outcome}; {did}',
     },
     did: {
-      asked: 'the owner was asked',
+      asked: 'you were asked',
       to_triage: 'the task went back to triage',
       in_triage: 'the task stood in triage already',
       closed: 'the task is closed and stays so',
@@ -178,14 +178,14 @@ export const watchTextMessages = {
       },
       not_waiting: 'вопрос больше не ждёт ответа; тишины не будет',
       cancelled: {
-        owner: 'снят владельцем',
+        owner: 'снят вами',
         session: 'снят сессией, которая его поставила',
       },
       item_closed: 'задача, на которой он стоял, закрыта',
       item_deleted: 'задача {reference}, на которой он стоял, удалена',
       owner_answered: {
-        answered: 'владелец ответил на вопрос',
-        declined: 'владелец отклонил вопрос',
+        answered: 'вы ответили на вопрос',
+        declined: 'вы отклонили вопрос',
       },
       block_forgotten:
         '{n} день ничего нового, проверьте причину | {n} дня ничего нового, проверьте причину | {n} дней ничего нового, проверьте причину',
@@ -201,7 +201,7 @@ export const watchTextMessages = {
       did: '{outcome}; {did}',
     },
     did: {
-      asked: 'владельцу задан вопрос',
+      asked: 'вам задан вопрос',
       to_triage: 'задача вернулась в разбор',
       in_triage: 'задача уже была в разборе',
       closed: 'задача закрыта и остаётся закрытой',

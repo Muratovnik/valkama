@@ -37,7 +37,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{ item: WorkItem }>()
 
 const { t } = useI18n()
-const { holderName } = useSessionNames()
+const { holderInLine } = useSessionNames()
 
 const blockers = computed(() => openBlockers(props.item))
 /**
@@ -72,7 +72,7 @@ const left = computed(() => {
       (branches.length > NAMED_BRANCHES
         ? t('commits.branchesMore', { names })
         : t('commits.branches', { names }, branches.length)),
-    work.holder && t('history.event.heldBy', { who: holderName(work.holder) }),
+    work.holder && t('history.event.heldBy', { who: holderInLine(work.holder) }),
   ]
     .filter(Boolean)
     .join(' · ')

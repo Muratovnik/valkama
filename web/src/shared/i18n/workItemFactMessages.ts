@@ -93,7 +93,7 @@ export const workItemFactMessages = {
       accepted: 'Accepted',
       acceptedOn: '{basis} · {date}',
       basis: {
-        owner: 'owner',
+        owner: 'you',
         assignment: 'on assignment',
         inherited: 'as part of the goal',
         label_rule: 'by label rule',
@@ -190,7 +190,7 @@ export const workItemFactMessages = {
       accepted: 'Принято',
       acceptedOn: '{basis} · {date}',
       basis: {
-        owner: 'владелец',
+        owner: 'вы',
         assignment: 'по поручению',
         inherited: 'как часть цели',
         label_rule: 'по правилу метки',

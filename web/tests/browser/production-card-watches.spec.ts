@@ -125,7 +125,7 @@ const EVENTS = [
   },
   {
     action: 'watch_cancelled',
-    detail: `${SIGNAL.watch_id} cancelled by the owner`,
+    detail: `${SIGNAL.watch_id} cancelled by you`,
     author: 'user',
     at: '2026-08-14T11:00:00Z',
     identity: { ...VALKAMA, source: 'browser' },
@@ -245,7 +245,7 @@ for (const width of [1680, 1024, 390]) {
     )
     await expect(listed.first()).toContainText('Waits until Aug 20')
     await expect(listed.first()).toContainText('set by session')
-    await expect(listed.nth(1)).toContainText('Asks the owner and wakes the session that set it')
+    await expect(listed.nth(1)).toContainText('Asks you and wakes the session that set it')
     await expect(listed.nth(1)).toContainText('set by subagent a7f3c19e of session')
 
     await keepsToDrawer(page, drawer, /^Watches/, /^Cancel the watch: /)
@@ -285,7 +285,7 @@ test('in Russian at 390px the rows say the same in the interface’s words and k
     'Вернёт задачу в разбор и разбудит поставившую сессию и исполнителей задачи, если они открыты',
   )
   await expect(listed.first()).toContainText('поставила сессия')
-  await expect(listed.nth(1)).toContainText('Спросит владельца и разбудит поставившую сессию')
+  await expect(listed.nth(1)).toContainText('Спросит вас и разбудит поставившую сессию')
   await expect(listed.nth(1)).toContainText('поставил субагент a7f3c19e сессии')
   await keepsToDrawer(page, drawer, /^Наблюдатели/, /^Снять наблюдатель: /)
   await listed.first().scrollIntoViewIfNeeded()
@@ -382,7 +382,7 @@ test('in Russian at 390px the system events say each watch set and how each ende
     /^пришло время, .+; задача вернулась в разбор$/u,
     /: сработал наблюдатель$/u,
     /^MAIN-7 закрыта в состоянии «[^»]+»; «[^»]+» уже не наступит$/u,
-    'снят владельцем',
+    'снят вами',
   ]
   await expect(details.first()).toBeVisible()
   for (const words of said) await expect(details.filter({ hasText: words })).toHaveCount(1)
@@ -394,7 +394,7 @@ test('in Russian at 390px the system events say each watch set and how each ende
   }
   const width = page.viewportSize()?.width ?? 0
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-  await details.filter({ hasText: 'снят владельцем' }).scrollIntoViewIfNeeded()
+  await details.filter({ hasText: 'снят вами' }).scrollIntoViewIfNeeded()
   await page.screenshot({
     path: info.outputPath('watch-history-390-ru.png'),
     animations: 'disabled',
