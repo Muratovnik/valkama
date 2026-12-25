@@ -190,7 +190,10 @@ describe('the overview on the page', () => {
     // Three hours against two. The sign stands a thin space from the amount, as the figures' own
     // spacing has it.
     expect(words(page.get('.overview-changes [data-part="whole"]').text())).toBe('+ 1 h')
-    expect(page.get('.overview-changes-head').text()).toContain('Agent time: change against')
+    // The amount stands before the period, or its days read as one more term of a sum.
+    expect(words(page.get('.overview-changes-head').text())).toMatch(
+      /^Agent time: \+ 1 h against /u,
+    )
     const columns = page.findAll('[data-changed]').map((one) => one.attributes('data-changed'))
     expect(columns).toEqual(['project', 'model', 'work_item'])
     expect(changed(page, 'project')).toEqual(upAndDown('beta', 'alpha'))
